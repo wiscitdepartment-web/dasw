@@ -1,0 +1,13 @@
+{
+  "name": "dasw-assets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Front-end asset build for DASW (compiles Tailwind to a static stylesheet).",
+  "scripts": {
+    "build:css": "tailwindcss -i assets/css/tailwind.input.css -o assets/css/app.css --minify",
+    "watch:css": "tailwindcss -i assets/css/tailwind.input.css -o assets/css/app.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
