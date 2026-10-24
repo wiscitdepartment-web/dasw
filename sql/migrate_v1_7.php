@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/_migration_guard.php';
+migration_guard();
+
 /**
  * Run once: php sql/migrate_v1_7.php
  * (or open in browser on the host)
@@ -9,25 +12,29 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/../includes/helpers.php';
 
-function column_exists(PDO $pdo, string $table, string $column): bool
-{
-    $stmt = $pdo->prepare(
-        'SELECT COUNT(*) FROM information_schema.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
-    );
-    $stmt->execute([$table, $column]);
-    return (int) $stmt->fetchColumn() > 0;
+if (!function_exists('column_exists')) {
+    function column_exists(PDO $pdo, string $table, string $column): bool
+    {
+        $stmt = $pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
+        );
+        $stmt->execute([$table, $column]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
 }
 
-function enum_has_value(PDO $pdo, string $table, string $column, string $value): bool
-{
-    $stmt = $pdo->prepare(
-        'SELECT COLUMN_TYPE FROM information_schema.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
-    );
-    $stmt->execute([$table, $column]);
-    $type = (string) $stmt->fetchColumn();
-    return str_contains($type, "'" . $value . "'");
+if (!function_exists('enum_has_value')) {
+    function enum_has_value(PDO $pdo, string $table, string $column, string $value): bool
+    {
+        $stmt = $pdo->prepare(
+            'SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
+        );
+        $stmt->execute([$table, $column]);
+        $type = (string) $stmt->fetchColumn();
+        return str_contains($type, "'" . $value . "'");
+    }
 }
 
 $pdo = db();

@@ -1,0 +1,7 @@
+# Never serve source archives, database dumps, logs, environment files, or other private files.
+<FilesMatch "(^\.|\.(zip|sql|log|md|bak|ini|env|example|lock|sh|txt)$|^(composer|package|package-lock)\.json$|^tailwind\.config\.js$)">
+    Require all denied
+</FilesMatch>
+
+# Hide version control, editor, and dependency folders.
+RedirectMatch 404 "/(\.git|\.cursor|\.vscode|node_modules|vendor)(/|$)"

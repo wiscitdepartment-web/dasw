@@ -1,4 +1,8 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
 $im = imagecreatefrompng(dirname(__DIR__) . '/img/LOGO.png');
 $c = imagecolorat($im, 0, 0);
 $a = ($c >> 24) & 0x7F;

@@ -1,0 +1,6 @@
+/vendor/
+composer.phar
+.env
+inquiries/
+/data/uploads/*
+!/data/uploads/.htaccess

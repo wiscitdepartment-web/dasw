@@ -1,0 +1,16 @@
+{
+    "name": "deka/website",
+    "description": "Deka Sales website",
+    "require": {
+        "php": "^8.0",
+        "nyholm/psr7": "^1.8",
+        "railsware/mailtrap-php": "^1.9",
+        "symfony/http-client": "^5.4"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    }
+}

@@ -17,6 +17,11 @@ try {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim((string) ($_POST['username'] ?? ''));
+    // Allow badge shortcuts: 1620 / wisc-001620 → WISC-001620
+    $normalizedLogin = normalize_staff_username($username);
+    if ($normalizedLogin !== null) {
+        $username = $normalizedLogin;
+    }
     $password = (string) ($_POST['password'] ?? '');
     $ip = client_ip();
 
@@ -84,817 +89,388 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $appName = app_config()['app_name'];
-$deadline = $settings ? substr((string) $settings['advance_deadline'], 0, 5) : '08:00';
+$deadline = $settings ? advance_deadline_label($settings) : '8:00 AM';
+$heroImg = base_url('img/login-bg.jpg');
+$logoImg = base_url('img/LOGO.png');
 ?>
 <!DOCTYPE html>
 <html lang="en" data-base="<?= e(rtrim((string) (app_config()['base_path'] ?? ''), '/')) ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0b1220">
+    <meta name="theme-color" content="#0a1f44">
+    <?= theme_head_script() ?>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="DASW">
     <link rel="manifest" href="<?= e(base_url('manifest.webmanifest')) ?>">
     <link rel="apple-touch-icon" href="<?= e(base_url('assets/icons/apple-touch-icon.png')) ?>">
     <link rel="icon" type="image/png" sizes="192x192" href="<?= e(base_url('assets/icons/icon-192.png')) ?>">
-    <title>Access Portal · <?= e($appName) ?></title>
+    <title>Sign in · <?= e($appName) ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= e(asset_url('assets/css/app.css')) ?>">
     <style>
-        /* =========================================================
-           ENGINEERING BLUEPRINT THEME — REAL CSS, NO ARBITRARY CLASSES
-           ========================================================= */
-
-        /* --- Base page background (DARK, guaranteed) --- */
-        .page-bg {
-            margin: 0;
-            background-color: #0b1220 !important;
-            color: #e2e8f0 !important;
-            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-            -webkit-font-smoothing: antialiased;
-            min-height: 100vh;
+        .login-page {
+            --login-navy: #0a1f44;
+            --login-navy-2: #1a3a6e;
+            --login-orange: #e85d04;
+            min-height: 100dvh;
+            font-family: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+            background: hsl(var(--background));
+            color: hsl(var(--foreground));
         }
-
-        /* --- Blueprint grid — MADE MORE VISIBLE (3x alpha) --- */
-        .eng-grid {
-            background-image:
-                linear-gradient(rgba(56,189,248,0.22) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(56,189,248,0.22) 1px, transparent 1px),
-                linear-gradient(rgba(56,189,248,0.12) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(56,189,248,0.12) 1px, transparent 1px);
-            background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+        .login-shell {
+            display: grid;
+            min-height: 100dvh;
+            grid-template-columns: 1fr;
         }
-
-        /* --- Radial vignette lighting layer --- */
-        .vignette-layer {
-            background:
-                radial-gradient(ellipse at top left, rgba(37,99,235,0.35), transparent 55%),
-                radial-gradient(ellipse at bottom right, rgba(14,165,233,0.30), transparent 50%),
-                radial-gradient(ellipse at center, rgba(249,115,22,0.12), transparent 70%);
+        @media (min-width: 960px) {
+            .login-shell { grid-template-columns: 1.05fr 0.95fr; }
         }
-
-        /* --- Diagonal industrial accent stripes --- */
-        .stripe-layer {
-            position: absolute;
-            left: -10%;
-            top: 0;
-            height: 140%;
-            width: 60%;
-            opacity: 0.10;
-            background: repeating-linear-gradient(110deg, #38bdf8 0px, #38bdf8 2px, transparent 2px, transparent 80px);
-        }
-
-        /* --- Left brand panel dark gradient --- */
-        .brand-panel-bg {
-            background: linear-gradient(135deg, #0a0f1c 0%, #0d1526 50%, #0f1a2e 100%);
-        }
-
-        /* --- Brand ruler (left ticks) --- */
-        .ruler-wrap {
-            position: absolute;
-            left: 8px;
-            top: 0;
-            height: 100%;
-            width: 32px;
-            opacity: 0.75;
-        }
-        .ruler-major {
-            position: absolute;
-            left: 0;
-            width: 20px;
-            height: 1px;
-            background: #38bdf8;
-        }
-        .ruler-minor {
-            position: absolute;
-            left: 0;
-            width: 12px;
-            height: 1px;
-            background: #7dd3fc;
-        }
-
-        /* --- Corner brackets — BIGGER, THICKER, BRIGHTER --- */
-        .corner-brackets::before,
-        .corner-brackets::after {
-            content: '';
-            position: absolute;
-            width: 38px;
-            height: 38px;
-            border: 3px solid rgba(56,189,248,0.85);
-            box-sizing: border-box;
-        }
-        .corner-brackets::before { top: -2px; left: -2px; border-right: none; border-bottom: none; }
-        .corner-brackets::after  { bottom: -2px; right: -2px; border-left: none; border-top: none; }
-
-        /* --- Logo badge frame (transparent bg) --- */
-        .logo-badge {
+        .login-brand {
             position: relative;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 9999px;
-            border: 2px solid rgba(56,189,248,0.55);
-            background: transparent !important;
-            padding: 4px;
-            box-shadow:
-                0 0 50px -10px rgba(56,189,248,0.70),
-                inset 0 0 0 1px rgba(56,189,248,0.15);
-        }
-
-        /* --- Pill / status chip --- */
-        .status-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            border-radius: 9999px;
-            border: 1px solid rgba(56,189,248,0.35);
-            background: rgba(56,189,248,0.10);
-            padding: 6px 14px;
-        }
-        .status-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 9999px;
-            background: #38bdf8;
-            box-shadow: 0 0 12px rgba(56,189,248,0.95);
-        }
-        .status-dot-green {
-            width: 10px;
-            height: 10px;
-            border-radius: 9999px;
-            background: #34d399;
-            box-shadow: 0 0 14px rgba(52,211,153,0.95);
-        }
-
-        /* --- Text sizes (explicit, no arbitrary classes) --- */
-        .txt-xxs { font-size: 10px; line-height: 1.4; }
-        .txt-xs  { font-size: 12px; line-height: 1.5; }
-        .txt-sm  { font-size: 14px; line-height: 1.6; }
-        .txt-md  { font-size: 16px; line-height: 1.6; }
-
-        /* --- Tracking / uppercase helpers --- */
-        .track-ultra { letter-spacing: 0.32em; }
-        .track-wide  { letter-spacing: 0.18em; }
-        .track-med   { letter-spacing: 0.10em; }
-        .ucase { text-transform: uppercase; }
-
-        /* --- Gradient text for hero title --- */
-        .grad-text-cyan {
-            background: linear-gradient(90deg, #7dd3fc 0%, #22d3ee 50%, #60a5fa 100%);
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-        }
-        .grad-text-orange {
-            background: linear-gradient(90deg, #fdba74 0%, #fbbf24 100%);
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-        }
-
-        /* --- 4 spec/feature cards --- */
-        .spec-card {
             display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            border-radius: 12px;
-            border: 1px solid rgba(71,85,105,0.85);
-            background: rgba(15,23,42,0.95);
-            padding: 16px;
-        }
-        .spec-icon {
-            margin-top: 2px;
-            flex-shrink: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 36px;
-            height: 36px;
-            border-radius: 8px;
-        }
-        .spec-icon-sky    { background: rgba(56,189,248,0.15); color: #38bdf8; box-shadow: inset 0 0 0 1px rgba(56,189,248,0.35); }
-        .spec-icon-orange { background: rgba(249,115,22,0.15); color: #fb923c; box-shadow: inset 0 0 0 1px rgba(249,115,22,0.35); }
-        .spec-icon-emerald{ background: rgba(52,211,153,0.15); color: #34d399; box-shadow: inset 0 0 0 1px rgba(52,211,153,0.35); }
-        .spec-icon-violet { background: rgba(167,139,250,0.15); color: #a78bfa; box-shadow: inset 0 0 0 1px rgba(167,139,250,0.35); }
-
-        /* --- Policy / SOP card --- */
-        .policy-card {
-            position: relative;
-            border-radius: 12px;
-            border: 1px solid rgba(245,158,11,0.55);
-            background:
-                linear-gradient(135deg, rgba(245,158,11,0.14) 0%, rgba(249,115,22,0.08) 50%, transparent 100%),
-                rgba(15,23,42,0.98);
-            padding: 22px;
-        }
-        .policy-tag {
-            position: absolute;
-            top: 14px;
-            right: 14px;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            border-radius: 4px;
-            background: rgba(245,158,11,0.22);
-            padding: 4px 10px;
-            box-shadow: inset 0 0 0 1px rgba(245,158,11,0.45);
-        }
-        .progress-track {
-            display: flex;
-            width: 100%;
-            height: 8px;
+            flex-direction: column;
+            justify-content: flex-end;
+            min-height: 38dvh;
             overflow: hidden;
-            border-radius: 9999px;
-            background: #1e293b;
+            color: #fff;
+            background: var(--login-navy);
         }
-        .progress-open {
-            width: 33.33%;
-            height: 100%;
-            background: linear-gradient(90deg, #0ea5e9 0%, #22d3ee 50%, #10b981 100%);
+        @media (min-width: 960px) {
+            .login-brand { min-height: 100dvh; justify-content: space-between; padding: 2.5rem; }
         }
-        .progress-lock {
-            flex: 1;
-            height: 100%;
-            background: linear-gradient(90deg, #f97316 0%, #f43f5e 100%);
-            opacity: 0.85;
-        }
-
-        /* --- Steel login card --- */
-        .steel-card {
-            position: relative;
-            overflow: hidden;
-            border-radius: 20px;
-            border: 1px solid rgba(71,85,105,0.95);
-            background: linear-gradient(180deg, #0f172a 0%, #020617 100%);
-            padding: 28px;
-            box-shadow:
-                0 30px 80px -20px rgba(0,0,0,0.90),
-                inset 0 0 0 1px rgba(56,189,248,0.12);
-            backdrop-filter: blur(10px);
-        }
-        @media (min-width: 640px) {
-            .steel-card { padding: 36px; }
-        }
-
-        /* --- Status bar on card top --- */
-        .card-status-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 22px;
-        }
-        .status-online {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .mono-tag {
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            color: #94a3b8;
-        }
-
-        /* --- Auth form labels + inputs --- */
-        .steel-label {
-            display: block;
-            margin-bottom: 6px;
-            font-size: 12px;
-            font-weight: 700;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: #cbd5e1 !important;
-        }
-        .steel-input-wrap { position: relative; }
-        .steel-input {
-            display: block;
-            width: 100%;
-            box-sizing: border-box;
-            border-radius: 12px !important;
-            border: 2px solid rgba(100,116,139,0.9) !important;
-            background: #0b1324 !important;
-            padding: 12px 14px !important;
-            font-size: 15px !important;
-            line-height: 1.5 !important;
-            color: #f1f5f9 !important;
-            box-shadow: inset 0 1px 0 rgba(255,255,255,0.04) !important;
-            transition: border-color .15s ease, box-shadow .15s ease;
-        }
-        .steel-input::placeholder { color: #64748b !important; opacity: 1; }
-        .steel-input:focus {
-            border-color: #38bdf8 !important;
-            box-shadow:
-                0 0 0 4px rgba(56,189,248,0.25),
-                inset 0 1px 0 rgba(255,255,255,0.06) !important;
-            outline: none !important;
-        }
-        .steel-input-has-suffix { padding-right: 78px !important; }
-        .input-suffix-tag {
-            position: absolute;
-            right: 14px;
-            top: 50%;
-            transform: translateY(-50%);
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 11px;
-            font-weight: 800;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: #94a3b8;
-            pointer-events: none;
-        }
-        .input-eye-btn {
-            position: absolute;
-            top: 0; right: 0; bottom: 0;
-            display: flex;
-            align-items: center;
-            padding: 0 14px;
-            background: transparent;
-            border: 0;
-            cursor: pointer;
-            color: #94a3b8;
-        }
-        .input-eye-btn:hover, .input-eye-btn:focus { color: #38bdf8; outline: none; }
-
-        /* --- Eye icon (explicit sizing for dark theme) --- */
-        .eye-icon, .eye-off-icon {
-            width: 22px;
-            height: 22px;
-            display: block;
-        }
-
-        /* --- Error panel --- */
-        .error-panel {
-            position: relative;
-            overflow: hidden;
-            border-radius: 12px;
-            border: 1px solid rgba(244,63,94,0.55);
-            background: rgba(244,63,94,0.14);
-            padding: 12px 16px;
-            margin-top: 18px;
-        }
-        .error-side {
-            position: absolute;
-            left: 0; top: 0; bottom: 0;
-            width: 4px;
-            background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
-        }
-
-        /* --- Authenticate button --- */
-        .auth-btn {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 100%;
-            overflow: hidden;
-            border-radius: 12px;
-            border: 0;
-            padding: 14px 20px;
-            min-height: 48px;
-            font-size: 14px;
-            font-weight: 900;
-            letter-spacing: 0.18em;
-            text-transform: uppercase;
-            color: #ffffff;
-            background: linear-gradient(90deg, #0284c7 0%, #0891b2 50%, #1d4ed8 100%);
-            box-shadow: 0 10px 30px -10px rgba(14,165,233,0.75);
-            cursor: pointer;
-            transition: all 0.20s ease;
-        }
-        .auth-btn:hover {
-            background: linear-gradient(90deg, #0ea5e9 0%, #06b6d4 50%, #2563eb 100%);
-            box-shadow: 0 14px 40px -10px rgba(14,165,233,0.90);
-            transform: translateY(-1px);
-        }
-        .auth-btn:active { transform: translateY(0) scale(0.98); }
-        .auth-btn:focus {
-            outline: none;
-            box-shadow:
-                0 10px 30px -10px rgba(14,165,233,0.75),
-                0 0 0 3px #020617,
-                0 0 0 5px #38bdf8;
-        }
-        .auth-btn-sweep {
+        .login-brand-photo {
             position: absolute;
             inset: 0;
-            transform: translateX(-100%);
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
-            transition: transform 0.70s ease;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scale(1.04);
+            animation: login-ken 18s ease-in-out infinite alternate;
+        }
+        .login-brand-overlay {
+            position: absolute;
+            inset: 0;
+            background:
+                linear-gradient(180deg, rgba(10, 31, 68, 0.55) 0%, rgba(10, 31, 68, 0.82) 45%, rgba(10, 31, 68, 0.96) 100%),
+                linear-gradient(90deg, rgba(10, 31, 68, 0.65) 0%, transparent 60%);
+        }
+        .login-brand-grid {
+            position: absolute;
+            inset: 0;
+            opacity: 0.1;
+            background-image:
+                linear-gradient(rgba(255,255,255,.18) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,.18) 1px, transparent 1px);
+            background-size: 48px 48px;
             pointer-events: none;
         }
-        .auth-btn:hover .auth-btn-sweep { transform: translateX(100%); }
-
-        /* --- Divider with label --- */
-        .divider-row {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin: 22px 0;
-        }
-        .divider-line {
-            flex: 1;
-            height: 1px;
-            background: linear-gradient(90deg, transparent, #475569, transparent);
-        }
-        .divider-label {
-            font-size: 10px;
-            font-weight: 800;
-            letter-spacing: 0.35em;
-            text-transform: uppercase;
-            color: #64748b;
-        }
-
-        /* --- Layout helpers --- */
-        .full-wrap {
+        .login-brand-inner {
             position: relative;
-            min-height: 100vh;
-            overflow: hidden;
-        }
-        .two-col {
-            position: relative;
-            display: grid;
-            min-height: 100vh;
-        }
-        @media (min-width: 1024px) {
-            .two-col { grid-template-columns: 1fr 1fr; }
-        }
-        .brand-panel {
-            position: relative;
-            display: none;
-            overflow: hidden;
-            padding: 40px;
-            flex-direction: column;
-            justify-content: space-between;
-        }
-        @media (min-width: 1024px) {
-            .brand-panel { display: flex; }
-        }
-        @media (min-width: 1280px) {
-            .brand-panel { padding: 56px; }
-        }
-        .auth-col {
-            position: relative;
+            z-index: 1;
             display: flex;
             flex-direction: column;
-            justify-content: center;
-            padding: 40px 16px;
+            gap: 1.25rem;
+            padding: 1.5rem 1.25rem 1.75rem;
         }
-        @media (min-width: 640px) {
-            .auth-col { padding: 40px 32px; }
+        @media (min-width: 960px) {
+            .login-brand-inner { padding: 0; max-width: 34rem; height: 100%; justify-content: space-between; }
         }
-        .auth-inner {
-            width: 100%;
-            max-width: 460px;
-            margin: 0 auto;
-        }
-
-        /* --- Mobile header --- */
-        .mobile-header {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            text-align: center;
-            margin-bottom: 32px;
-        }
-        @media (min-width: 1024px) {
-            .mobile-header { display: none; }
-        }
-        .desktop-logo-row {
-            display: none;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 20px;
-        }
-        @media (min-width: 1024px) {
-            .desktop-logo-row { display: flex; }
-        }
-
-        /* --- Footer strip --- */
-        .footer-strip {
+        .login-brand-top {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            margin-top: 24px;
-            font-size: 11px;
-            color: #64748b;
+            gap: 0.85rem;
         }
-        .spec-2col {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 12px;
-            margin-top: 40px;
+        .login-brand-top img {
+            width: 52px;
+            height: 52px;
+            border-radius: 0.5rem;
+            background: rgba(255,255,255,.1);
+            object-fit: contain;
+            padding: 0.2rem;
         }
-        @media (min-width: 640px) {
-            .spec-2col { grid-template-columns: 1fr 1fr; }
-        }
-        .hero-h1 {
+        .login-brand-top strong {
+            display: block;
+            font-family: Merriweather, Georgia, serif;
+            font-size: 1.35rem;
             font-weight: 900;
-            line-height: 1.02;
-            letter-spacing: -0.01em;
-            color: #f8fafc;
-            font-size: 44px;
-            max-width: 640px;
-            margin-top: 20px;
+            letter-spacing: -0.02em;
         }
-        @media (min-width: 1280px) {
-            .hero-h1 { font-size: 60px; }
+        .login-brand-top span {
+            display: block;
+            margin-top: 0.1rem;
+            font-size: 0.78rem;
+            color: rgba(255,255,255,.72);
         }
-        .brand-divider-row {
+        .login-eyebrow {
+            margin: 0 0 0.65rem;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--login-orange);
+        }
+        .login-headline {
+            margin: 0;
+            font-family: Merriweather, Georgia, serif;
+            font-size: clamp(1.55rem, 2.4vw, 2.25rem);
+            font-weight: 900;
+            line-height: 1.2;
+            letter-spacing: -0.02em;
+        }
+        .login-lede {
+            margin: 0.85rem 0 0;
+            max-width: 28rem;
+            font-size: 0.98rem;
+            line-height: 1.65;
+            color: rgba(255,255,255,.82);
+        }
+        .login-pill-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-top: 1.15rem;
+        }
+        .login-pill {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid rgba(255,255,255,.22);
+            border-radius: 999px;
+            padding: 0.28rem 0.7rem;
+            font-size: 0.72rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: rgba(255,255,255,.9);
+            background: rgba(255,255,255,.08);
+        }
+        .login-deadline {
+            margin-top: 1.15rem;
+            display: inline-flex;
+            align-items: baseline;
+            gap: 0.45rem;
+            border-left: 3px solid var(--login-orange);
+            padding-left: 0.75rem;
+            font-size: 0.88rem;
+            color: rgba(255,255,255,.88);
+        }
+        .login-deadline strong {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #fff;
+        }
+        .login-meta {
+            margin: 1rem 0 0;
+            font-size: 0.78rem;
+            color: rgba(255,255,255,.55);
+        }
+        .login-accent {
+            display: block;
+            width: 2.5rem;
+            height: 3px;
+            margin-top: 1rem;
+            border-radius: 999px;
+            background: var(--login-orange);
+        }
+        .login-panel {
+            position: relative;
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            border-top: 1px solid rgba(71,85,105,0.7);
-            padding-top: 16px;
-            margin-top: 16px;
+            justify-content: center;
+            padding: 1.5rem 1.15rem 2rem;
+            background:
+                radial-gradient(ellipse 80% 50% at 100% 0%, hsl(25 95% 53% / 0.06), transparent 55%),
+                radial-gradient(ellipse 60% 40% at 0% 100%, hsl(221 83% 33% / 0.06), transparent 50%),
+                hsl(var(--background));
+        }
+        @media (min-width: 960px) {
+            .login-panel { padding: 2.5rem; }
+        }
+        .login-card-wrap {
+            width: 100%;
+            max-width: 26rem;
+            animation: login-rise 0.55s ease-out both;
+        }
+        .login-card {
+            border: 1px solid hsl(var(--border));
+            border-radius: var(--radius);
+            background: hsl(var(--card));
+            color: hsl(var(--card-foreground));
+            box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(10 31 68 / 0.06);
+            padding: 1.5rem;
+        }
+        @media (min-width: 640px) {
+            .login-card { padding: 1.75rem; }
+        }
+        .login-card-header {
+            margin-bottom: 1.35rem;
+        }
+        .login-card-header h1 {
+            margin: 0;
+            font-family: Merriweather, Georgia, serif;
+            font-size: 1.45rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--login-navy);
+        }
+        .login-card-header p {
+            margin: 0.4rem 0 0;
+            font-size: 0.9rem;
+            color: hsl(var(--muted-foreground));
+        }
+        .login-card .login-submit {
+            width: 100%;
+            background: var(--login-orange);
+            color: #fff;
+            border: none;
+        }
+        .login-card .login-submit:hover {
+            background: #c44b00;
+        }
+        .login-footnote {
+            margin-top: 1.15rem;
+            font-size: 0.78rem;
+            line-height: 1.5;
+            color: hsl(var(--muted-foreground));
+            text-align: center;
+        }
+        .login-links {
+            margin-top: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.65rem;
+            font-size: 0.875rem;
+        }
+        .login-links a {
+            color: hsl(var(--muted-foreground));
+            text-decoration: none;
+        }
+        .login-links a:hover {
+            color: var(--login-navy);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+        .login-copy {
+            font-size: 0.75rem;
+            color: hsl(var(--muted-foreground));
+            text-align: center;
+        }
+        .login-theme-toggle {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+        }
+        .dark .login-card-header h1,
+        .dark .login-links a:hover {
+            color: hsl(var(--foreground));
+        }
+        .dark .login-card {
+            box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+        }
+        @keyframes login-rise {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes login-ken {
+            from { transform: scale(1.04) translate3d(0, 0, 0); }
+            to { transform: scale(1.1) translate3d(-1.5%, -1%, 0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .login-brand-photo,
+            .login-card-wrap { animation: none; }
         }
     </style>
 </head>
-<body class="page-bg">
-
-<div class="full-wrap">
-    <!-- Base engineering grid background -->
-    <div class="absolute inset-0 eng-grid"></div>
-    <!-- Vignette lighting layer -->
-    <div class="absolute inset-0 pointer-events-none vignette-layer"></div>
-    <!-- Diagonal industrial accent stripes -->
-    <div class="stripe-layer pointer-events-none"></div>
-
-    <div class="two-col">
-
-        <!-- ===============================================
-             LEFT: Engineering blueprint brand panel
-             =============================================== -->
-        <aside class="brand-panel brand-panel-bg">
-            <div class="absolute inset-0 pointer-events-none eng-grid"></div>
-            <!-- Vertical technical ruler ticks -->
-            <div class="ruler-wrap pointer-events-none">
-                <div style="position:relative;width:100%;height:100%;">
-                    <?php for ($i = 0; $i < 30; $i++): ?>
-                        <div class="ruler-minor" style="top: <?= ($i * 3.33) ?>%"></div>
-                        <div class="ruler-major" style="top: <?= ($i * 3.33 + 1.66) ?>%"></div>
-                    <?php endfor; ?>
+<body class="login-page antialiased">
+<div class="login-shell">
+    <aside class="login-brand" aria-label="<?= e($appName) ?>">
+        <img class="login-brand-photo" src="<?= e($heroImg) ?>" alt="" fetchpriority="high">
+        <div class="login-brand-overlay" aria-hidden="true"></div>
+        <div class="login-brand-grid" aria-hidden="true"></div>
+        <div class="login-brand-inner">
+            <div class="login-brand-top">
+                <img src="<?= e($logoImg) ?>" alt="">
+                <div>
+                    <strong><?= e($appName) ?></strong>
+                    <span>Daily Advance &amp; Scope of Work</span>
                 </div>
             </div>
+            <div>
+                <p class="login-eyebrow">Warlen Industrial Sales Corporation</p>
+                <h2 class="login-headline">Your daily advance.<br>Your attendance. One place.</h2>
+                <p class="login-lede">Submit your Advance from 12:00 AM to <?= e($deadline) ?>, file your accomplishment from <?= e(dar_opens_label()) ?> to <?= e(dar_closes_label()) ?>, and log overtime the same evening.</p>
+                <span class="login-accent" aria-hidden="true"></span>
+                <div class="login-pill-row" aria-label="DASW modules">
+                    <span class="login-pill">Advance</span>
+                    <span class="login-pill">Accomplishment</span>
+                    <span class="login-pill">Overtime</span>
+                    <span class="login-pill">Attendance</span>
+                </div>
+                <p class="login-deadline">Today’s cut-off <strong><?= e($deadline) ?></strong></p>
+                <p class="login-meta">Staff, HR &amp; Board portal · Warlen Industrial Sales Corp.</p>
+            </div>
+        </div>
+    </aside>
 
-            <div class="relative">
-                <!-- Logo + company tag row -->
-                <div style="display:flex;align-items:center;gap:18px;">
-                    <div class="logo-badge corner-brackets" style="padding:0;background:transparent !important;">
-                        <img src="<?= e(base_url('img/LOGO.png')) ?>"
-                             alt="Warlen Industrial Sales Corporation"
-                             style="height:104px;width:104px;object-fit:contain;display:block;border-radius:9999px;background:transparent !important;">
+    <main class="login-panel">
+        <?= theme_toggle_button('login-theme-toggle') ?>
+        <div class="login-card-wrap">
+            <section class="login-card">
+                <div class="login-card-header">
+                    <h1>Sign in to <?= e($appName) ?></h1>
+                    <p>Use your employee ID or username</p>
+                </div>
+
+                <?php $loginFlash = take_flash(); ?>
+                <?php if ($error): ?>
+                    <?= ui_alert('destructive', 'Access denied', '<p>' . e($error) . '</p>', 'mb-4') ?>
+                <?php elseif ($loginFlash): ?>
+                    <?= ui_alert(($loginFlash['type'] ?? '') === 'error' ? 'destructive' : 'info', '', '<p>' . e((string) ($loginFlash['message'] ?? '')) . '</p>', 'mb-4') ?>
+                <?php endif; ?>
+
+                <form method="post" action="<?= e(base_url('login.php')) ?>" class="space-y-4">
+                    <?= csrf_field() ?>
+                    <div>
+                        <label class="<?= e(ui_label()) ?>" for="username">Username</label>
+                        <input class="<?= e(ui_input()) ?>"
+                               type="text"
+                               name="username"
+                               id="username"
+                               required
+                               autofocus
+                               autocomplete="username"
+                               placeholder="WISC-000000 or username">
                     </div>
                     <div>
-                        <p class="txt-xs ucase track-wide" style="color:rgba(56,189,248,0.98);font-weight:900;">WARLEN INDUSTRIAL SALES CORP.</p>
-                        <p class="txt-xs" style="color:#fbbf24;font-weight:700;margin-top:4px;letter-spacing:0.05em;text-transform:uppercase;">General Engineering and Specialty Contractor</p>
+                        <label class="<?= e(ui_label()) ?>" for="login_password">Password</label>
+                        <?= ui_password_field('password', [
+                            'id' => 'login_password',
+                            'required' => true,
+                            'autocomplete' => 'current-password',
+                            'placeholder' => '••••••••',
+                        ]) ?>
                     </div>
-                </div>
+                    <button class="<?= e(ui_btn('primary')) ?> login-submit" type="submit">Sign in</button>
+                </form>
 
-                <!-- Hero title block -->
-                <div style="margin-top:56px;">
-                    <div class="status-pill">
-                        <span class="status-dot"></span>
-                        <span class="txt-xxs ucase track-ultra" style="color:#7dd3fc;font-weight:800;">Secure Access Point · <?= e($appName) ?></span>
-                    </div>
-                    <h1 class="hero-h1">
-                        Daily <span class="grad-text-cyan">Advance</span><br>
-                        Scope of <span class="grad-text-orange">Work</span>
-                    </h1>
-                    <p class="txt-md" style="color:#94a3b8;max-width:520px;margin-top:20px;line-height:1.65;">
-                        Precision-engineered workforce reporting for <span style="color:#cbd5e1;font-weight:600;">Warlen Industrial Sales Corporation</span> — track attendance, plan daily scope, and reconcile executed work across the engineering floor.
-                    </p>
-                </div>
+                <p class="login-footnote">
+                    Advance from 12:00 AM to <strong class="text-foreground"><?= e($deadline) ?></strong> = Present.
+                    No Advance by then = Absent.
+                </p>
+            </section>
 
-                <!-- 4 spec / feature cards -->
-                <div class="spec-2col">
-                    <div class="spec-card">
-                        <div class="spec-icon spec-icon-sky">
-                            <svg style="width:18px;height:18px;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        </div>
-                        <div style="min-width:0;">
-                            <p class="txt-xs ucase track-med" style="color:#e2e8f0;font-weight:700;">Deadline Locked</p>
-                            <p class="txt-xs" style="color:#94a3b8;margin-top:2px;">Attendance tied to <span style="color:#7dd3fc;font-weight:700;"><?= e($deadline) ?></span> submission</p>
-                        </div>
-                    </div>
-                    <div class="spec-card">
-                        <div class="spec-icon spec-icon-orange">
-                            <svg style="width:18px;height:18px;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-                        </div>
-                        <div style="min-width:0;">
-                            <p class="txt-xs ucase track-med" style="color:#e2e8f0;font-weight:700;">Plan ↔ Execute</p>
-                            <p class="txt-xs" style="color:#94a3b8;margin-top:2px;">Advance vs Daily SOW side-by-side match</p>
-                        </div>
-                    </div>
-                    <div class="spec-card">
-                        <div class="spec-icon spec-icon-emerald">
-                            <svg style="width:18px;height:18px;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-                        </div>
-                        <div style="min-width:0;">
-                            <p class="txt-xs ucase track-med" style="color:#e2e8f0;font-weight:700;">Compliance Audit</p>
-                            <p class="txt-xs" style="color:#94a3b8;margin-top:2px;">Weekly &amp; monthly engineering reports</p>
-                        </div>
-                    </div>
-                    <div class="spec-card">
-                        <div class="spec-icon spec-icon-violet">
-                            <svg style="width:18px;height:18px;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
-                        </div>
-                        <div style="min-width:0;">
-                            <p class="txt-xs ucase track-med" style="color:#e2e8f0;font-weight:700;">Hardened Access</p>
-                            <p class="txt-xs" style="color:#94a3b8;margin-top:2px;">CSRF, rate-limited auth, PWA-ready</p>
-                        </div>
-                    </div>
-                </div>
+            <div class="login-links">
+                <a href="<?= e(base_url('index.php')) ?>">← Back to website</a>
+                <p class="login-copy">© Warlen Industrial Sales Corp. · <?= e($appName) ?></p>
             </div>
-
-            <!-- Bottom: Policy plate + company footer -->
-            <div class="relative" style="margin-top:24px;">
-                <div class="policy-card corner-brackets">
-                    <div class="policy-tag">
-                        <span style="font-weight:900;">⚠</span>
-                        <span class="txt-xxs ucase track-ultra" style="color:#fde68a;font-weight:900;">SOP Notice</span>
-                    </div>
-                    <p class="txt-xxs ucase track-ultra" style="color:#fcd34d;font-weight:900;">Attendance Enforcement Protocol</p>
-                    <p class="txt-sm" style="color:#cbd5e1;margin-top:12px;line-height:1.65;">
-                        Advance submitted <strong style="color:#7dd3fc;">before <?= e($deadline) ?></strong> = Present on the floor.
-                        Miss the cut-off = marked <strong style="color:#fda4af;">Absent</strong>, regardless of physical presence.
-                    </p>
-                    <div class="progress-track" style="margin-top:18px;">
-                        <div class="progress-open"></div>
-                        <div class="progress-lock"></div>
-                    </div>
-                    <div style="display:flex;justify-content:space-between;margin-top:6px;">
-                        <span class="txt-xxs ucase track-wide" style="color:#94a3b8;font-weight:800;">OPEN · submit now</span>
-                        <span class="txt-xxs ucase track-wide" style="color:#94a3b8;font-weight:800;"><?= e($deadline) ?> · LOCK</span>
-                    </div>
-                </div>
-
-                <div class="brand-divider-row">
-                    <p class="txt-xs" style="color:#94a3b8;">
-                        <span style="color:#cbd5e1;font-weight:700;">QF-HR-061</span> · Rev 02 · EFF 02/10/2025
-                    </p>
-                    <p class="txt-xs" style="color:#64748b;">© WARLEN · Engineering Systems</p>
-                </div>
-            </div>
-        </aside>
-
-        <!-- ===============================================
-             RIGHT: Login auth column
-             =============================================== -->
-        <main class="auth-col">
-            <!-- Mobile-only brand header -->
-            <div class="mobile-header">
-                <div class="logo-badge corner-brackets" style="padding:0;background:transparent !important;">
-                    <img src="<?= e(base_url('img/LOGO.png')) ?>"
-                         alt="Warlen Industrial Sales Corporation"
-                         style="height:112px;width:112px;object-fit:contain;display:block;border-radius:9999px;background:transparent !important;">
-                </div>
-                <p class="txt-xs ucase track-ultra" style="color:#38bdf8;font-weight:800;margin-top:20px;"><?= e($appName) ?> · Secure Portal</p>
-                <h1 style="font-size:24px;font-weight:900;color:#f8fafc;margin-top:8px;">Daily Advance Scope of Work</h1>
-                <p class="txt-sm" style="color:#94a3b8;margin-top:8px;">Engineered attendance &amp; scope tracking · Deadline <span style="color:#7dd3fc;font-weight:700;"><?= e($deadline) ?></span></p>
-            </div>
-
-            <div class="auth-inner">
-                <!-- ========= Steel login card ========= -->
-                <section class="steel-card dark-eyes">
-                    <div class="corner-brackets pointer-events-none"></div>
-
-                    <!-- Top status bar -->
-                    <div class="card-status-bar">
-                        <div class="status-online">
-                            <span class="status-dot-green"></span>
-                            <span class="txt-xxs ucase track-wide" style="color:#6ee7b7;font-weight:800;">System Online</span>
-                        </div>
-                        <span class="mono-tag txt-xxs ucase" style="font-weight:700;">v1.8 · SEC</span>
-                    </div>
-
-                    <!-- Desktop-only logo row -->
-                    <div class="desktop-logo-row">
-                        <img src="<?= e(base_url('img/LOGO.png')) ?>"
-                             alt="Warlen Industrial Sales Corporation"
-                             style="height:84px;width:84px;object-fit:contain;display:block;border-radius:9999px;background:transparent !important;">
-                    </div>
-
-                    <div style="text-align:center;">
-                        <p class="txt-xs ucase track-ultra" style="color:#38bdf8;font-weight:800;">Credential Authentication</p>
-                        <h2 style="font-size:32px;font-weight:900;letter-spacing:-0.01em;color:#f8fafc;margin-top:8px;">Sign In</h2>
-                        <p class="txt-sm" style="color:#94a3b8;margin-top:6px;">Manager and field-engineer access</p>
-                    </div>
-
-                    <!-- Error panel -->
-                    <?php if ($error): ?>
-                        <div class="error-panel">
-                            <div class="error-side"></div>
-                            <div style="display:flex;align-items:flex-start;gap:12px;padding-left:4px;">
-                                <svg style="margin-top:2px;width:20px;height:20px;flex-shrink:0;color:#fb7185;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M12 3a9 9 0 100 18 9 9 0 000-18z"/></svg>
-                                <div>
-                                    <p class="txt-xs ucase track-wide" style="color:#fecaca;font-weight:800;">Access Denied</p>
-                                    <p class="txt-sm" style="color:#fecdd3;margin-top:2px;word-break:break-word;"><?= e($error) ?></p>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-
-                    <!-- Form -->
-                    <form method="post" action="<?= e(base_url('login.php')) ?>" style="margin-top:28px;display:flex;flex-direction:column;gap:20px;">
-                        <?= csrf_field() ?>
-
-                        <!-- Username -->
-                        <div>
-                            <label class="steel-label">
-                                <span style="display:inline-flex;align-items:center;gap:6px;">
-                                    <svg style="width:14px;height:14px;color:#38bdf8;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                                    Username
-                                </span>
-                            </label>
-                            <div class="steel-input-wrap">
-                                <input class="steel-input steel-input-has-suffix"
-                                       type="text"
-                                       name="username"
-                                       required
-                                       autofocus
-                                       autocomplete="username"
-                                       placeholder="Enter assigned ID">
-                                <span class="input-suffix-tag">UID</span>
-                            </div>
-                        </div>
-
-                        <!-- Password -->
-                        <div>
-                            <label class="steel-label">
-                                <span style="display:inline-flex;align-items:center;gap:6px;">
-                                    <svg style="width:14px;height:14px;color:#38bdf8;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                    Access Key
-                                </span>
-                            </label>
-                            <?php
-                            $pid = 'login_password';
-                            $eyeSvg = '<svg class="eye-icon" data-eye fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>';
-                            $eyeOffSvg = '<svg class="eye-off-icon" data-eye-off style="display:none;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>';
-                            ?>
-                            <div class="steel-input-wrap">
-                                <input class="steel-input"
-                                       type="password"
-                                       name="password"
-                                       id="<?= e($pid) ?>"
-                                       required
-                                       autocomplete="current-password"
-                                       placeholder="••••••••••••"
-                                       style="padding-right:56px !important;">
-                                <button type="button"
-                                        class="input-eye-btn password-toggle"
-                                        data-target="<?= e($pid) ?>"
-                                        aria-label="Show access key"
-                                        tabindex="-1">
-                                    <?= $eyeSvg . $eyeOffSvg ?>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Security note row -->
-                        <div style="display:flex;align-items:center;justify-content:space-between;">
-                            <div style="display:flex;align-items:center;gap:6px;">
-                                <svg style="width:14px;height:14px;color:#34d399;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                <span class="txt-xs" style="color:#94a3b8;">End-to-end session encryption</span>
-                            </div>
-                        </div>
-
-                        <!-- Submit button -->
-                        <div>
-                            <button class="auth-btn" type="submit">
-                                <span class="auth-btn-sweep"></span>
-                                <svg style="margin-right:10px;width:18px;height:18px;display:block;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/></svg>
-                                Authenticate
-                            </button>
-                        </div>
-                    </form>
-
-                    <!-- Divider with label -->
-                    <div class="divider-row">
-                        <div class="divider-line"></div>
-                        <span class="divider-label">Warlen IDP</span>
-                        <div class="divider-line"></div>
-                    </div>
-
-                    <!-- Helper text -->
-                    <p class="txt-xs" style="text-align:center;color:#94a3b8;line-height:1.6;">
-                        Access issued by Engineering HR. Credentials not working?
-                        <br><span style="color:#38bdf8;font-weight:700;">Contact your department head or floor manager.</span>
-                    </p>
-                </section>
-
-                <!-- Footer strip -->
-                <div class="footer-strip">
-                    <span>© 2025 Warlen Industrial Sales Corp.</span>
-                    <span style="display:inline-flex;align-items:center;gap:6px;">
-                        <span style="width:6px;height:6px;border-radius:9999px;background:#0ea5e9;display:block;"></span>
-                        Install as app · Chrome → <span style="font-weight:700;color:#94a3b8;">Install DASW</span>
-                    </span>
-                </div>
-            </div>
-        </main>
-
-    </div>
+        </div>
+    </main>
 </div>
-
 <script src="<?= e(base_url('assets/js/pwa.js')) ?>"></script>
 <script src="<?= e(base_url('assets/js/password-toggle.js')) ?>"></script>
+<script src="<?= e(asset_url('assets/js/theme.js')) ?>"></script>
 </body>
 </html>

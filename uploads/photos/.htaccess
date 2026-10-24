@@ -1,0 +1,2 @@
+# Photos are served only through photo.php (login required).
+Require all denied

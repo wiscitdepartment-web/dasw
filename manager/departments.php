@@ -7,9 +7,16 @@ $user = require_manager();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     if ($action === 'create') {
-        $name = trim((string) ($_POST['name'] ?? ''));
+        $name = clean_line(posted_text($_POST, 'name'));
+        $exists = db()->prepare('SELECT name FROM departments WHERE name = ? LIMIT 1');
+        $exists->execute([$name]);
+        $existing = $exists->fetchColumn();
         if ($name === '') {
             flash('error', 'Department name is required.');
+        } elseif (mb_strlen($name) < 2 || mb_strlen($name) > 120) {
+            flash('error', 'Department name must be 2 to 120 characters.');
+        } elseif ($existing !== false) {
+            flash('error', 'A department named ' . $existing . ' already exists.');
         } else {
             try {
                 $stmt = db()->prepare('INSERT INTO departments (name, created_by) VALUES (?, ?)');
@@ -20,10 +27,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'delete') {
-        $id = (int) ($_POST['id'] ?? 0);
-        $stmt = db()->prepare('DELETE FROM departments WHERE id = ?');
-        $stmt->execute([$id]);
-        flash('success', 'Department deleted.');
+        $id = (int) posted_text($_POST, 'id');
+        $staff = db()->prepare('SELECT COUNT(*) FROM users WHERE department_id = ? AND active = 1');
+        $staff->execute([$id]);
+        $assigned = (int) $staff->fetchColumn();
+        if ($assigned > 0) {
+            flash('error', 'This department still has ' . $assigned . ' active staff. Move them to another department under Users first.');
+        } else {
+            $stmt = db()->prepare('DELETE FROM departments WHERE id = ?');
+            $stmt->execute([$id]);
+            flash('success', 'Department deleted.');
+        }
     }
     redirect('manager/departments.php');
 }
@@ -45,13 +59,13 @@ $departments = $stmt->fetchAll();
 render_header('Departments', $user);
 ?>
 <section class="<?= e(ui_panel()) ?>">
-    <h1 class="text-2xl font-bold text-slate-900">Departments</h1>
-    <p class="mt-1 text-sm text-slate-500">Create departments, then assign staff under Users.</p>
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground">Departments</h1>
+    <p class="mt-1 text-sm text-muted-foreground">Create departments, then assign staff under Users.</p>
     <form method="post" class="mt-4 grid gap-3 sm:flex sm:flex-wrap sm:items-end">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="create">
         <label class="<?= e(ui_label()) ?> w-full sm:min-w-[220px] sm:flex-1">New department
-            <input class="<?= e(ui_input()) ?>" type="text" name="name" required placeholder="e.g. Accounting">
+            <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" placeholder="e.g. Accounting">
         </label>
         <button class="<?= e(ui_btn()) ?>" type="submit">Add</button>
     </form>
@@ -59,12 +73,12 @@ render_header('Departments', $user);
 <section class="<?= e(ui_panel()) ?>">
     <div class="space-y-3 md:hidden">
         <?php if (!$departments): ?>
-            <p class="text-sm text-slate-500">No departments yet. Add one above.</p>
+            <p class="text-sm text-muted-foreground">No departments yet. Add one above.</p>
         <?php endif; ?>
         <?php foreach ($departments as $dept): ?>
-            <article class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                <div class="font-semibold text-slate-900"><?= e($dept['name']) ?></div>
-                <div class="mt-1 text-sm text-slate-500">Active staff: <?= (int) $dept['staff_count'] ?></div>
+            <article class="rounded-lg border border-border bg-muted/50 p-3">
+                <div class="font-semibold text-foreground"><?= e($dept['name']) ?></div>
+                <div class="mt-1 text-sm text-muted-foreground">Active staff: <?= (int) $dept['staff_count'] ?></div>
                 <form method="post" class="mt-3" onsubmit="return confirm('Delete this department?');">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="delete">
@@ -74,7 +88,7 @@ render_header('Departments', $user);
             </article>
         <?php endforeach; ?>
     </div>
-    <div class="hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
+    <div class="hidden overflow-x-auto rounded-lg border border-border md:block">
         <table class="min-w-full border-collapse">
             <thead>
                 <tr>
@@ -85,10 +99,10 @@ render_header('Departments', $user);
             </thead>
             <tbody>
             <?php if (!$departments): ?>
-                <tr><td class="<?= e(ui_td()) ?> text-slate-400" colspan="3">No departments yet. Add one above.</td></tr>
+                <tr><td class="<?= e(ui_td()) ?> text-muted-foreground" colspan="3">No departments yet. Add one above.</td></tr>
             <?php endif; ?>
             <?php foreach ($departments as $dept): ?>
-                <tr class="odd:bg-white even:bg-slate-50/60">
+                <tr class="odd:bg-white even:bg-muted/50/60">
                     <td class="<?= e(ui_td()) ?> font-medium"><?= e($dept['name']) ?></td>
                     <td class="<?= e(ui_td()) ?>"><?= (int) $dept['staff_count'] ?></td>
                     <td class="<?= e(ui_td()) ?>">

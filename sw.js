@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dasw-pwa-v4';
+const CACHE_NAME = 'dasw-pwa-v5';
 const BASE = self.location.pathname.replace(/\/sw\.js$/i, '') || '';
 const OFFLINE_URL = BASE + '/offline.html';
 
@@ -33,8 +33,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // Pages (PHP and HTML documents) always come from the network so updates show right away;
+  // the cache is only a fallback when offline.
   const isAppShell =
     url.pathname.endsWith('.php') ||
+    url.pathname.endsWith('.html') ||
+    req.mode === 'navigate' ||
     url.pathname === BASE ||
     url.pathname === BASE + '/';
 

@@ -4,154 +4,150 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 
 $user = require_manager();
 $departments = db()->query('SELECT id, name FROM departments ORDER BY name')->fetchAll();
+$hasHired = ensure_user_hired_column();
 
-$q = trim((string) ($_GET['q'] ?? ''));
-$filterDept = (int) ($_GET['department_id'] ?? 0);
+$q = search_query();
+$filterDept = department_filter();
 $filterActive = (string) ($_GET['active'] ?? 'all');
+if (!in_array($filterActive, ['all', '1', '0'], true)) {
+    $filterActive = 'all';
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
 
+    $fail = static function (string $message) use ($q, $filterDept, $filterActive): void {
+        flash('error', $message);
+        $qs = http_build_query(array_filter([
+            'q' => $q !== '' ? $q : null,
+            'department_id' => $filterDept > 0 ? $filterDept : null,
+            'active' => $filterActive !== 'all' ? $filterActive : null,
+            'page' => (int) ($_GET['page'] ?? 0) ?: null,
+        ], static fn($v) => $v !== null && $v !== ''));
+        redirect('manager/users.php' . ($qs !== '' ? '?' . $qs : ''));
+    };
+    $usernameOwner = static function (string $username, int $exceptId = 0): ?string {
+        $stmt = db()->prepare('SELECT name FROM users WHERE username = ? AND id <> ? LIMIT 1');
+        $stmt->execute([$username, $exceptId]);
+        $owner = $stmt->fetchColumn();
+        return $owner === false ? null : (string) $owner;
+    };
+
     if ($action === 'create') {
-        $name = trim((string) ($_POST['name'] ?? ''));
-        $username = trim((string) ($_POST['username'] ?? ''));
-        $password = (string) ($_POST['password'] ?? '');
-        $departmentId = (int) ($_POST['department_id'] ?? 0) ?: null;
-        $position = trim((string) ($_POST['position'] ?? ''));
-        $mustChange = isset($_POST['must_change_password']) ? 1 : 0;
-        $joinedOn = (string) ($_POST['joined_on'] ?? today_date());
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $joinedOn)) {
-            $joinedOn = today_date();
+        [$f, $error] = validate_staff_input($_POST);
+        $employeeNo = posted_text($_POST, 'employee_no');
+        $username = $employeeNo === '' ? generate_staff_username() : normalize_staff_username($employeeNo);
+        if ($error === null && $username === null) {
+            $error = 'Employee ID must look like WISC-000123 (or just the digits, e.g. 123).';
+        }
+        if ($error === null && ($owner = $usernameOwner((string) $username)) !== null) {
+            $error = 'Employee ID ' . $username . ' is already used by ' . $owner . '.';
+        }
+        if ($error !== null) {
+            $fail($error);
         }
 
-        if ($name === '' || $username === '' || $password === '') {
-            flash('error', 'Name, username, and password are required.');
-        } elseif (strlen($password) < 8) {
-            flash('error', 'Password must be at least 8 characters.');
-        } else {
-            try {
-                $stmt = db()->prepare(
-                    'INSERT INTO users (name, username, password_hash, role, department_id, position, active, must_change_password, joined_on)
-                     VALUES (?, ?, ?, \'staff\', ?, ?, 1, ?, ?)'
-                );
-                $stmt->execute([
-                    $name,
-                    $username,
-                    password_hash($password, PASSWORD_DEFAULT),
-                    $departmentId,
-                    $position,
-                    $mustChange,
-                    $joinedOn,
-                ]);
-                $newId = (int) db()->lastInsertId();
-                db()->prepare(
-                    "DELETE FROM attendance
-                     WHERE user_id = ? AND attendance_date = ? AND status = 'absent'"
-                )->execute([$newId, $joinedOn]);
-                flash('success', 'Staff created. First day (' . $joinedOn . ') is grace — not auto-absent; can submit after deadlines until midnight.');
-            } catch (PDOException $e) {
-                try {
-                    $stmt = db()->prepare(
-                        'INSERT INTO users (name, username, password_hash, role, department_id, active, joined_on)
-                         VALUES (?, ?, ?, \'staff\', ?, 1, ?)'
-                    );
-                    $stmt->execute([$name, $username, password_hash($password, PASSWORD_DEFAULT), $departmentId, $joinedOn]);
-                    flash('error', 'Staff created, but run sql/migrate_v1_4.php for password-change force flag.');
-                } catch (PDOException $e2) {
-                    try {
-                        $stmt = db()->prepare(
-                            'INSERT INTO users (name, username, password_hash, role, department_id, active)
-                             VALUES (?, ?, ?, \'staff\', ?, 1)'
-                        );
-                        $stmt->execute([$name, $username, password_hash($password, PASSWORD_DEFAULT), $departmentId]);
-                        flash('error', 'Staff created. Run sql/migrate_v1_3.php and migrate_v1_4.php.');
-                    } catch (PDOException $e3) {
-                        flash('error', 'Username already exists.');
-                    }
-                }
-            }
+        $sameName = db()->prepare("SELECT COUNT(*) FROM users WHERE name = ? AND role = 'staff'");
+        $sameName->execute([$f['name']]);
+        $password = generate_temp_password();
+        db()->prepare(
+            "INSERT INTO users (name, username, password_hash, role, department_id, position, active, must_change_password, joined_on)
+             VALUES (?, ?, ?, 'staff', ?, ?, 1, 1, ?)"
+        )->execute([$f['name'], $username, password_hash($password, PASSWORD_DEFAULT), $f['department_id'], $f['position'], $f['joined_on']]);
+        $newId = (int) db()->lastInsertId();
+        if ($hasHired) {
+            db()->prepare('UPDATE users SET hired_on = ? WHERE id = ?')->execute([$f['hired_on'], $newId]);
         }
+        db()->prepare(
+            "DELETE FROM attendance WHERE user_id = ? AND attendance_date = ? AND status = 'absent' AND marked_by IS NULL AND report_id IS NULL"
+        )->execute([$newId, $f['joined_on']]);
+        flash(
+            'success',
+            'Staff created. Username (employee no.): ' . $username
+            . ' · Temporary password: ' . $password
+            . ' — copy both now; they must change the password on first login. First day (' . $f['joined_on'] . ') is grace.'
+            . ((int) $sameName->fetchColumn() > 0 ? ' Note: another staff member already has the name ' . $f['name'] . '.' : '')
+        );
     } elseif ($action === 'update') {
-        $id = (int) ($_POST['id'] ?? 0);
-        $name = trim((string) ($_POST['name'] ?? ''));
-        $departmentId = (int) ($_POST['department_id'] ?? 0) ?: null;
-        $position = trim((string) ($_POST['position'] ?? ''));
-        $active = isset($_POST['active']) ? 1 : 0;
-        $password = (string) ($_POST['password'] ?? '');
-        $forceChange = isset($_POST['must_change_password']) ? 1 : 0;
-        $joinedOn = (string) ($_POST['joined_on'] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $joinedOn)) {
-            $joinedOn = '';
+        $id = (int) posted_text($_POST, 'id');
+        $curStmt = db()->prepare("SELECT username, COALESCE(joined_on, DATE(created_at)) AS joined_on FROM users WHERE id = ? AND role = 'staff' LIMIT 1");
+        $curStmt->execute([$id]);
+        $cur = $curStmt->fetch();
+        if (!$cur) {
+            $fail('Staff member not found.');
         }
 
-        try {
-            if ($joinedOn !== '') {
-                $stmt = db()->prepare(
-                    'UPDATE users SET name = ?, department_id = ?, position = ?, active = ?, joined_on = ? WHERE id = ? AND role = \'staff\''
-                );
-                $stmt->execute([$name, $departmentId, $position, $active, $joinedOn, $id]);
+        [$f, $error] = validate_staff_input($_POST, (string) $cur['joined_on']);
+        $employeeNo = posted_text($_POST, 'employee_no');
+        $newUsername = (string) $cur['username'];
+        if ($error === null && $employeeNo !== '' && strcasecmp($employeeNo, $newUsername) !== 0) {
+            $normalized = normalize_staff_username($employeeNo);
+            if ($normalized === null) {
+                $error = 'New login ID must be WISC-000123 (or digits). To keep the old username, leave it unchanged.';
+            } elseif (($owner = $usernameOwner($normalized, $id)) !== null) {
+                $error = 'Employee ID ' . $normalized . ' is already used by ' . $owner . '.';
             } else {
-                $stmt = db()->prepare(
-                    'UPDATE users SET name = ?, department_id = ?, position = ?, active = ? WHERE id = ? AND role = \'staff\''
-                );
-                $stmt->execute([$name, $departmentId, $position, $active, $id]);
+                $newUsername = $normalized;
             }
-        } catch (PDOException $e) {
-            try {
-                if ($joinedOn !== '') {
-                    $stmt = db()->prepare(
-                        'UPDATE users SET name = ?, department_id = ?, active = ?, joined_on = ? WHERE id = ? AND role = \'staff\''
-                    );
-                    $stmt->execute([$name, $departmentId, $active, $joinedOn, $id]);
-                } else {
-                    $stmt = db()->prepare(
-                        'UPDATE users SET name = ?, department_id = ?, active = ? WHERE id = ? AND role = \'staff\''
-                    );
-                    $stmt->execute([$name, $departmentId, $active, $id]);
-                }
-            } catch (PDOException $e2) {
-                $stmt = db()->prepare(
-                    'UPDATE users SET name = ?, department_id = ?, active = ? WHERE id = ? AND role = \'staff\''
-                );
-                $stmt->execute([$name, $departmentId, $active, $id]);
+        }
+        $password = is_scalar($_POST['password'] ?? null) ? (string) $_POST['password'] : '';
+        if ($error === null && $password !== '' && (strlen($password) < 8 || strlen($password) > 72)) {
+            $error = 'New password must be 8 to 72 characters.';
+        }
+        $oldJoin = (string) $cur['joined_on'];
+        if ($error === null && $f['joined_on'] > $oldJoin) {
+            $kept = db()->prepare(
+                'SELECT MIN(d) FROM (
+                    SELECT attendance_date AS d FROM attendance WHERE user_id = ? AND attendance_date < ? AND (report_id IS NOT NULL OR marked_by IS NOT NULL)
+                    UNION ALL
+                    SELECT report_date FROM reports WHERE user_id = ? AND report_date < ?
+                 ) x'
+            );
+            $kept->execute([$id, $f['joined_on'], $id, $f['joined_on']]);
+            $firstKept = $kept->fetchColumn();
+            if ($firstKept) {
+                $error = 'This employee already has reports or HR-recorded attendance from ' . $firstKept
+                    . '. Use a start date on or before ' . $firstKept . '.';
             }
+        }
+        if ($error !== null) {
+            $fail($error);
         }
 
-        if ($password !== '') {
-            if (strlen($password) < 8) {
-                flash('error', 'New password must be at least 8 characters.');
-                $redir = 'manager/users.php';
-                $qs = http_build_query(array_filter([
-                    'q' => $q !== '' ? $q : null,
-                    'department_id' => $filterDept > 0 ? $filterDept : null,
-                    'active' => $filterActive !== 'all' ? $filterActive : null,
-                    'page' => (int) ($_GET['page'] ?? 0) ?: null,
-                ], static fn($v) => $v !== null && $v !== ''));
-                if ($qs !== '') {
-                    $redir .= '?' . $qs;
-                }
-                redirect($redir);
+        $active = isset($_POST['active']) ? 1 : 0;
+        $forceChange = isset($_POST['must_change_password']) ? 1 : 0;
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare(
+                "UPDATE users SET name = ?, username = ?, department_id = ?, position = ?, active = ?, joined_on = ? WHERE id = ? AND role = 'staff'"
+            )->execute([$f['name'], $newUsername, $f['department_id'], $f['position'], $active, $f['joined_on'], $id]);
+            if ($hasHired) {
+                $pdo->prepare("UPDATE users SET hired_on = ? WHERE id = ? AND role = 'staff'")->execute([$f['hired_on'], $id]);
             }
-            try {
-                $pwd = db()->prepare(
-                    'UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ? AND role = \'staff\''
-                );
-                $pwd->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
-            } catch (PDOException $e) {
-                $pwd = db()->prepare('UPDATE users SET password_hash = ? WHERE id = ? AND role = \'staff\'');
-                $pwd->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
+            // Automatic Absents before the start date, or on the grace day itself, no longer apply.
+            $pdo->prepare(
+                "DELETE FROM attendance WHERE user_id = ? AND attendance_date <= ? AND status = 'absent' AND marked_by IS NULL AND report_id IS NULL"
+            )->execute([$id, $f['joined_on']]);
+            if ($password !== '') {
+                $pdo->prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ? AND role = 'staff'")
+                    ->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
+            } else {
+                $pdo->prepare("UPDATE users SET must_change_password = ? WHERE id = ? AND role = 'staff'")->execute([$forceChange, $id]);
             }
-        } else {
-            try {
-                $flag = db()->prepare(
-                    'UPDATE users SET must_change_password = ? WHERE id = ? AND role = \'staff\''
-                );
-                $flag->execute([$forceChange, $id]);
-            } catch (PDOException $e) {
-                // column may be missing until migrate_v1_4
-            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            $fail('Could not save the changes. Nothing was updated.');
         }
-        flash('success', 'Staff updated.');
+        $notes = [];
+        if ($newUsername !== (string) $cur['username']) {
+            $notes[] = 'Login username is now ' . $newUsername . '.';
+        }
+        if ($f['joined_on'] < $oldJoin) {
+            $notes[] = 'Past working days from the new start date with no record will be marked Absent.';
+        }
+        flash('success', trim('Staff updated. ' . implode(' ', $notes)));
     } elseif ($action === 'reset_password') {
         $id = (int) ($_POST['id'] ?? 0);
         $temp = generate_temp_password();
@@ -182,6 +178,105 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('error', 'Staff member not found.');
             }
         }
+    } elseif ($action === 'toggle_active') {
+        $id = (int) ($_POST['id'] ?? 0);
+        $stmt = db()->prepare('SELECT name, active FROM users WHERE id = ? AND role = \'staff\' LIMIT 1');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            flash('error', 'Staff member not found.');
+        } else {
+            $next = (int) $row['active'] ? 0 : 1;
+            db()->prepare('UPDATE users SET active = ? WHERE id = ? AND role = \'staff\'')->execute([$next, $id]);
+            flash(
+                'success',
+                $next
+                    ? ((string) $row['name']) . ' is now active.'
+                    : ((string) $row['name']) . ' has been deactivated.'
+            );
+        }
+    } elseif ($action === 'create_director') {
+        $name = clean_line(posted_text($_POST, 'name'));
+        $username = posted_text($_POST, 'username');
+        $position = clean_line(posted_text($_POST, 'position'));
+        if ($position === '') {
+            $position = 'Board of Director';
+        }
+        $password = generate_temp_password();
+
+        if (($nameError = person_name_error($name)) !== null) {
+            flash('error', $nameError);
+        } elseif (!preg_match('/^[A-Za-z0-9._-]{3,40}$/', $username)) {
+            flash('error', 'Username must be 3–40 letters, numbers, dots, underscores, or hyphens.');
+        } elseif (normalize_staff_username($username) !== null) {
+            flash('error', 'Board usernames cannot look like an employee ID (WISC-… or digits only). Use something like director.santos.');
+        } elseif (mb_strlen($position) > 80) {
+            flash('error', 'Position must be 80 characters or fewer.');
+        } elseif (($owner = $usernameOwner($username)) !== null) {
+            flash('error', 'That username is already used by ' . $owner . '.');
+        } else {
+            try {
+                $stmt = db()->prepare(
+                    'INSERT INTO users (name, username, password_hash, role, department_id, position, active, must_change_password, joined_on)
+                     VALUES (?, ?, ?, \'director\', NULL, ?, 1, 1, ?)'
+                );
+                $stmt->execute([
+                    $name,
+                    $username,
+                    password_hash($password, PASSWORD_DEFAULT),
+                    $position,
+                    today_date(),
+                ]);
+                flash(
+                    'success',
+                    'Board account created. Username: ' . $username
+                    . ' · Temporary password: ' . $password
+                    . ' — they must change it on first login. Monitoring only (employees, attendance, reports, overtime).'
+                );
+            } catch (PDOException $e) {
+                $msg = strtolower($e->getMessage());
+                if (str_contains($msg, 'duplicate')) {
+                    flash('error', 'That username already exists.');
+                } elseif (str_contains($msg, 'data truncated') || str_contains($msg, 'director')) {
+                    flash('error', 'Could not create a Board account. Run sql/migrate_v1_14.php once, then try again.');
+                } else {
+                    flash('error', 'Could not create the Board account.');
+                }
+            }
+        }
+    } elseif ($action === 'reset_director_password') {
+        $id = (int) ($_POST['id'] ?? 0);
+        $temp = generate_temp_password();
+        $hash = password_hash($temp, PASSWORD_DEFAULT);
+        $stmt = db()->prepare(
+            'UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ? AND role = \'director\''
+        );
+        $stmt->execute([$hash, $id]);
+        if ($stmt->rowCount() > 0) {
+            $nameStmt = db()->prepare('SELECT name FROM users WHERE id = ? LIMIT 1');
+            $nameStmt->execute([$id]);
+            $nm = (string) ($nameStmt->fetchColumn() ?: 'director');
+            flash('success', 'Temporary password for ' . $nm . ': ' . $temp . ' — they must change it on next login.');
+        } else {
+            flash('error', 'Board account not found.');
+        }
+    } elseif ($action === 'toggle_director') {
+        $id = (int) ($_POST['id'] ?? 0);
+        $stmt = db()->prepare('SELECT name, active FROM users WHERE id = ? AND role = \'director\' LIMIT 1');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            flash('error', 'Board account not found.');
+        } else {
+            $next = (int) $row['active'] ? 0 : 1;
+            db()->prepare('UPDATE users SET active = ? WHERE id = ? AND role = \'director\'')->execute([$next, $id]);
+            flash(
+                'success',
+                $next
+                    ? ((string) $row['name']) . ' can sign in again.'
+                    : ((string) $row['name']) . ' has been deactivated.'
+            );
+        }
     }
 
     $redir = 'manager/users.php';
@@ -199,11 +294,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $where = ["u.role = 'staff'"];
 $params = [];
-if ($q !== '') {
-    $where[] = '(u.name LIKE ? OR u.username LIKE ?)';
-    $like = '%' . $q . '%';
-    $params[] = $like;
-    $params[] = $like;
+[$searchSql, $searchParams] = people_search_sql($q);
+if ($searchSql !== '') {
+    $where[] = $searchSql;
+    array_push($params, ...$searchParams);
 }
 if ($filterDept > 0) {
     $where[] = 'u.department_id = ?';
@@ -220,7 +314,7 @@ $countStmt->execute($params);
 $total = (int) $countStmt->fetchColumn();
 $pager = paginate($total, 10);
 
-$listSql = "SELECT u.id, u.name, u.username, u.position, u.active, u.department_id, u.joined_on, u.must_change_password, d.name AS department_name
+$listSql = "SELECT u.id, u.name, u.username, u.position, u.active, u.department_id, u.joined_on, u.must_change_password, d.name AS department_name" . ($hasHired ? ', u.hired_on' : '') . "
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
             WHERE $whereSql
@@ -278,43 +372,54 @@ $queryExtra = array_filter([
     'active' => $filterActive !== 'all' ? $filterActive : null,
 ], static fn($v) => $v !== null);
 
+$directors = [];
+try {
+    $directors = db()->query(
+        "SELECT id, name, username, position, active
+         FROM users
+         WHERE role = 'director'
+         ORDER BY name"
+    )->fetchAll();
+} catch (Throwable $e) {
+    $directors = [];
+}
+
 render_header('Users', $user);
+$nextUsername = generate_staff_username();
 ?>
 <section class="<?= e(ui_panel()) ?>">
-    <h1 class="text-2xl font-bold text-slate-900">Staff accounts</h1>
-    <p class="mt-1 text-sm text-slate-500">Manager assigns each staff member to a department. First day = grace (not auto-absent; can submit after 5pm until midnight).</p>
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground">Staff accounts</h1>
+    <p class="mt-1 text-sm text-muted-foreground">Enter the staff name and their ID badge number (<strong class="text-foreground">WISC-000000</strong>). Leave ID blank to auto-assign <strong class="text-foreground"><?= e($nextUsername) ?></strong>. Password is generated; staff must change it on first login.</p>
     <form method="post" class="mt-5 space-y-4">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="create">
         <div class="grid gap-4 sm:grid-cols-2">
             <label class="<?= e(ui_label()) ?>">Full name
-                <input class="<?= e(ui_input()) ?>" type="text" name="name" required>
+                <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" autocomplete="name" placeholder="e.g. Juan Dela Cruz">
             </label>
-            <label class="<?= e(ui_label()) ?>">Username
-                <input class="<?= e(ui_input()) ?>" type="text" name="username" required>
-            </label>
-            <label class="<?= e(ui_label()) ?>">Password
-                <input class="<?= e(ui_input()) ?>" type="password" name="password" required minlength="8" autocomplete="new-password">
+            <label class="<?= e(ui_label()) ?>">Employee ID <span class="font-normal text-muted-foreground">(username)</span>
+                <input class="<?= e(ui_input()) ?>" type="text" name="employee_no" maxlength="12" placeholder="<?= e($nextUsername) ?>" autocomplete="off">
+                <span class="mt-1 block text-xs font-normal text-muted-foreground">Type the badge ID, e.g. <code class="text-foreground">WISC-000042</code> or just <code class="text-foreground">42</code> — saved as WISC-000042. Blank → <?= e($nextUsername) ?>.</span>
             </label>
             <label class="<?= e(ui_label()) ?>">Department
-                <select class="<?= e(ui_input()) ?>" name="department_id">
-                    <option value="">— Unassigned —</option>
+                <select class="<?= e(ui_input()) ?>" name="department_id" required>
+                    <option value="">— Choose a department —</option>
                     <?php foreach ($departments as $dept): ?>
                         <option value="<?= (int) $dept['id'] ?>"><?= e($dept['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
             <label class="<?= e(ui_label()) ?>">Position
-                <input class="<?= e(ui_input()) ?>" type="text" name="position" placeholder="e.g. Welder, Foreman, Encoder" maxlength="80">
-                <span class="mt-1 block text-xs font-normal text-slate-500">Printed on the POSITION line of the QF-HR-061 form. Blank = "Staff".</span>
+                <input class="<?= e(ui_input()) ?>" type="text" name="position" placeholder="e.g. IT Staff, Welder, Foreman" maxlength="80" required>
+                <span class="mt-1 block text-xs font-normal text-muted-foreground">Printed on the Advance and accomplishment forms.</span>
             </label>
-            <label class="<?= e(ui_label()) ?>">Start / join date
-                <input class="<?= e(ui_input()) ?>" type="date" name="joined_on" value="<?= e(today_date()) ?>" required>
-                <span class="mt-1 block text-xs font-normal text-slate-500">Grace day — not counted Absent; Advance &amp; Daily SOW open until midnight.</span>
+            <label class="<?= e(ui_label()) ?>">Hire date <span class="font-normal text-muted-foreground">(optional)</span>
+                <input class="<?= e(ui_input()) ?>" type="date" name="hired_on" min="1970-01-01" max="<?= e(today_date()) ?>">
+                <span class="mt-1 block text-xs font-normal text-muted-foreground">When they joined the company — any year, e.g. 2024. For records only; it does not affect attendance.</span>
             </label>
-            <label class="<?= e(ui_label()) ?> flex items-center gap-2 pt-6 font-semibold sm:col-span-2">
-                <input type="checkbox" name="must_change_password" value="1" class="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-500" checked>
-                Must change password on first login
+            <label class="<?= e(ui_label()) ?>">DASW start date
+                <input class="<?= e(ui_input()) ?>" type="date" name="joined_on" value="<?= e(today_date()) ?>" min="<?= e(now_dt()->modify('-' . DASW_START_BACKDATE_DAYS . ' days')->format('Y-m-d')) ?>" max="<?= e(now_dt()->modify('+90 days')->format('Y-m-d')) ?>" required>
+                <span class="mt-1 block text-xs font-normal text-muted-foreground">The day they start using DASW — usually today. Attendance is counted from this day (the first day is a grace day, never Absent).</span>
             </label>
         </div>
         <button class="<?= e(ui_btn()) ?>" type="submit">Create staff</button>
@@ -322,10 +427,74 @@ render_header('Users', $user);
 </section>
 
 <section class="<?= e(ui_panel()) ?>">
-    <h2 class="mb-4 text-lg font-bold text-slate-900">Existing staff</h2>
+    <h2 class="text-lg font-semibold tracking-tight text-foreground">Board of Directors</h2>
+    <p class="mt-1 text-sm text-muted-foreground">Same monitoring as HR: employees, attendance, reports, and overtime. They cannot change records, manage users, or open settings.</p>
+    <form method="post" class="mt-5 space-y-4">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="create_director">
+        <div class="grid gap-4 sm:grid-cols-3">
+            <label class="<?= e(ui_label()) ?>">Full name
+                <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" autocomplete="name">
+            </label>
+            <label class="<?= e(ui_label()) ?>">Username
+                <input class="<?= e(ui_input()) ?>" type="text" name="username" required maxlength="40" pattern="[A-Za-z0-9._-]{3,40}" placeholder="e.g. director.jp" autocomplete="off">
+            </label>
+            <label class="<?= e(ui_label()) ?>">Position
+                <input class="<?= e(ui_input()) ?>" type="text" name="position" value="Board of Director" maxlength="80">
+            </label>
+        </div>
+        <button class="<?= e(ui_btn()) ?>" type="submit">Create board account</button>
+    </form>
+    <?php if (!$directors): ?>
+        <p class="mt-4 text-sm text-muted-foreground">No board accounts yet.</p>
+    <?php else: ?>
+        <div class="mt-5 overflow-x-auto rounded-lg border border-border">
+            <table class="w-full min-w-[520px] border-collapse">
+                <thead>
+                    <tr>
+                        <th class="<?= e(ui_th()) ?>">Name</th>
+                        <th class="<?= e(ui_th()) ?>">Username</th>
+                        <th class="<?= e(ui_th()) ?>">Position</th>
+                        <th class="<?= e(ui_th()) ?>">Status</th>
+                        <th class="<?= e(ui_th()) ?>" style="width:1%;text-align:right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($directors as $d): ?>
+                    <tr class="odd:bg-card even:bg-muted/40">
+                        <td class="<?= e(ui_td()) ?> font-medium"><?= e($d['name']) ?></td>
+                        <td class="<?= e(ui_td()) ?>"><code><?= e($d['username']) ?></code></td>
+                        <td class="<?= e(ui_td()) ?>"><?= e((string) ($d['position'] !== '' ? $d['position'] : 'Board of Director')) ?></td>
+                        <td class="<?= e(ui_td()) ?>"><?= (int) $d['active'] === 1 ? 'Active' : 'Inactive' ?></td>
+                        <td class="<?= e(ui_td()) ?>">
+                            <div class="flex justify-end gap-2">
+                                <form method="post">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="reset_director_password">
+                                    <input type="hidden" name="id" value="<?= (int) $d['id'] ?>">
+                                    <button class="<?= e(ui_btn('secondary')) ?>" type="submit">Reset pwd</button>
+                                </form>
+                                <form method="post">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="toggle_director">
+                                    <input type="hidden" name="id" value="<?= (int) $d['id'] ?>">
+                                    <button class="<?= e(ui_btn('secondary')) ?>" type="submit"><?= (int) $d['active'] === 1 ? 'Deactivate' : 'Activate' ?></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
+
+<section class="<?= e(ui_panel()) ?>">
+    <h2 class="mb-4 text-lg font-semibold tracking-tight text-foreground">Existing staff</h2>
     <form method="get" class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
         <label class="<?= e(ui_label()) ?>">Search
-            <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" placeholder="Name or username">
+            <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, employee ID, or position">
         </label>
         <label class="<?= e(ui_label()) ?>">Department
             <select class="<?= e(ui_input()) ?>" name="department_id">
@@ -346,57 +515,207 @@ render_header('Users', $user);
     </form>
 
     <?php if (!$staff): ?>
-        <p class="text-sm text-slate-500">No staff found.<?= $q !== '' || $filterDept > 0 ? ' Try clearing filters.' : ' Create one above.' ?></p>
-    <?php endif; ?>
-    <div class="space-y-3">
-        <?php foreach ($staff as $s): ?>
-            <form method="post" class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-                <?= csrf_field() ?>
-                <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
-                <label class="<?= e(ui_label()) ?>">Name
-                    <input class="<?= e(ui_input()) ?>" type="text" name="name" value="<?= e($s['name']) ?>" required>
-                </label>
-                <label class="<?= e(ui_label()) ?>">Username
-                    <input class="<?= e(ui_input()) ?> bg-slate-100" type="text" value="<?= e($s['username']) ?>" disabled>
-                </label>
-                <label class="<?= e(ui_label()) ?>">Department
-                    <select class="<?= e(ui_input()) ?>" name="department_id">
-                        <option value="">— Unassigned —</option>
-                        <?php foreach ($departments as $dept): ?>
-                            <option value="<?= (int) $dept['id'] ?>" <?= (int) $s['department_id'] === (int) $dept['id'] ? 'selected' : '' ?>>
-                                <?= e($dept['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
-                <label class="<?= e(ui_label()) ?>">Position
-                    <input class="<?= e(ui_input()) ?>" type="text" name="position" value="<?= e((string) ($s['position'] ?? '')) ?>" placeholder="Blank = Staff" maxlength="80">
-                </label>
-                <label class="<?= e(ui_label()) ?>">Join date
-                    <input class="<?= e(ui_input()) ?>" type="date" name="joined_on" value="<?= e((string) ($s['joined_on'] ?? '')) ?>">
-                </label>
-                <label class="<?= e(ui_label()) ?> flex items-center gap-2 pt-6 font-semibold">
-                    <input type="checkbox" name="active" class="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-500" <?= (int) $s['active'] ? 'checked' : '' ?>>
-                    Active
-                </label>
-                <label class="<?= e(ui_label()) ?>">New password
-                    <input class="<?= e(ui_input()) ?>" type="password" name="password" placeholder="Leave blank to keep" minlength="8" autocomplete="new-password">
-                </label>
-                <label class="<?= e(ui_label()) ?> flex items-center gap-2 pt-6 font-semibold sm:col-span-2">
-                    <input type="checkbox" name="must_change_password" value="1" class="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-500" <?= !empty($s['must_change_password']) ? 'checked' : '' ?>>
-                    Force change on next login
-                    <?php if (!empty($s['must_change_password'])): ?>
-                        <span class="text-xs font-normal text-amber-700">(pending)</span>
-                    <?php endif; ?>
-                </label>
-                <div class="flex flex-wrap items-end gap-2">
-                    <button class="<?= e(ui_btn('secondary')) ?>" type="submit" name="action" value="update">Save</button>
-                    <button class="<?= e(ui_btn('danger')) ?>" type="submit" name="action" value="reset_password"
-                            onclick="return confirm('Reset to a temporary password? The staff member must change it on next login.');">Reset pwd</button>
-                </div>
-            </form>
-        <?php endforeach; ?>
+        <?php
+        $userFilters = ['q' => $q, 'department_id' => $filterDept, 'active' => $filterActive !== 'all' ? $filterActive : null];
+        $userActive = [];
+        if ($q !== '') {
+            $userActive['“' . $q . '”'] = 'q';
+        }
+        foreach ($departments as $dept) {
+            if ((int) $dept['id'] === $filterDept) {
+                $userActive[(string) $dept['name']] = 'department_id';
+            }
+        }
+        if ($filterActive !== 'all') {
+            $userActive[$filterActive === '1' ? 'active only' : 'inactive only'] = 'active';
+        }
+        ?>
+        <?= ui_filtered_empty('staff accounts', 'manager/users.php', $userFilters, $userActive, 'Create the first staff account with the form above.') ?>
+    <?php else: ?>
+    <div class="overflow-x-auto rounded-lg border border-border">
+        <table class="w-full min-w-[640px] border-collapse">
+            <thead>
+                <tr>
+                    <th class="<?= e(ui_th()) ?>">Name</th>
+                    <th class="<?= e(ui_th()) ?>" style="width:1%;text-align:right">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($staff as $s): ?>
+                <?php
+                $isActive = (int) ($s['active'] ?? 0) === 1;
+                $staffPayload = [
+                    'id' => (int) $s['id'],
+                    'name' => (string) $s['name'],
+                    'username' => (string) $s['username'],
+                    'department_id' => (string) ((int) ($s['department_id'] ?? 0) ?: ''),
+                    'position' => (string) ($s['position'] ?? ''),
+                    'joined_on' => (string) ($s['joined_on'] ?? ''),
+                    'hired_on' => (string) ($s['hired_on'] ?? ''),
+                    'active' => $isActive ? '1' : '0',
+                    'must_change_password' => !empty($s['must_change_password']) ? '1' : '0',
+                ];
+                ?>
+                <tr class="odd:bg-card even:bg-muted/40">
+                    <td class="<?= e(ui_td()) ?>">
+                        <div class="font-medium text-foreground"><?= e($s['name']) ?></div>
+                        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <code class="text-foreground/80"><?= e($s['username']) ?></code>
+                            <?php if (!empty($s['department_name'])): ?>
+                                <span>· <?= e((string) $s['department_name']) ?></span>
+                            <?php endif; ?>
+                            <?php if (!empty($s['position'])): ?>
+                                <span>· <?= e((string) $s['position']) ?></span>
+                            <?php endif; ?>
+                            <?= $isActive
+                                ? ui_badge('present', 'Active')
+                                : ui_badge('secondary', 'Inactive') ?>
+                            <?php if (!empty($s['must_change_password'])): ?>
+                                <?= ui_badge('pending', 'Must change pwd') ?>
+                            <?php endif; ?>
+                        </div>
+                    </td>
+                    <td class="<?= e(ui_td()) ?>" style="width:1%;white-space:nowrap">
+                        <div class="flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                class="<?= e(ui_btn('secondary')) ?> !w-auto"
+                                data-edit-staff="<?= e(json_encode($staffPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)) ?>"
+                            >Edit</button>
+                            <form method="post" class="m-0 inline" onsubmit="return confirm('Reset to a temporary password? They must change it on next login.');">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="reset_password">
+                                <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
+                                <button class="<?= e(ui_btn('outline')) ?> !w-auto" type="submit">Reset</button>
+                            </form>
+                            <form method="post" class="m-0 inline" onsubmit="return confirm(<?= $isActive ? "'Deactivate this staff member? They will not be able to sign in.'" : "'Reactivate this staff member?'" ?>);">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="toggle_active">
+                                <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
+                                <button class="<?= e(ui_btn($isActive ? 'danger' : 'primary')) ?> !w-auto" type="submit">
+                                    <?= $isActive ? 'Deactivate' : 'Activate' ?>
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
     </div>
+    <?php endif; ?>
     <?php render_pagination('manager/users.php', $pager, $queryExtra, 'Users pagination'); ?>
 </section>
+
+<div id="staff-edit-modal" class="fixed inset-0 z-[110] hidden" role="dialog" aria-modal="true" aria-labelledby="staff-edit-title" hidden>
+    <div class="absolute inset-0 bg-foreground/50 backdrop-blur-[2px]" data-staff-edit-close aria-hidden="true"></div>
+    <div class="absolute inset-0 flex items-end justify-center p-4 sm:items-center">
+        <div class="relative z-10 flex w-full max-w-lg max-h-[min(92dvh,40rem)] flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-soft">
+            <div class="shrink-0 border-b border-border px-5 py-4">
+                <h2 id="staff-edit-title" class="text-lg font-semibold tracking-tight text-foreground">Edit staff</h2>
+                <p class="mt-1 text-sm text-muted-foreground">Update name, login ID, department, and account options.</p>
+            </div>
+            <form method="post" id="staff-edit-form" class="flex min-h-0 flex-1 flex-col">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="update">
+                <input type="hidden" name="id" id="edit-staff-id" value="">
+                <div class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                    <label class="<?= e(ui_label()) ?>">Name
+                        <input class="<?= e(ui_input()) ?>" type="text" name="name" id="edit-staff-name" required minlength="2" maxlength="120">
+                    </label>
+                    <label class="<?= e(ui_label()) ?>">Employee ID <span class="font-normal text-muted-foreground">(username)</span>
+                        <input class="<?= e(ui_input()) ?>" type="text" name="employee_no" id="edit-staff-username" maxlength="12" required>
+                        <span class="mt-1 block text-xs font-normal text-muted-foreground">Badge format <code class="text-foreground">WISC-000000</code>. Old usernames still work until changed.</span>
+                    </label>
+                    <label class="<?= e(ui_label()) ?>">Department
+                        <select class="<?= e(ui_input()) ?>" name="department_id" id="edit-staff-department" required>
+                            <option value="">— Choose a department —</option>
+                            <?php foreach ($departments as $dept): ?>
+                                <option value="<?= (int) $dept['id'] ?>"><?= e($dept['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label class="<?= e(ui_label()) ?>">Position
+                        <input class="<?= e(ui_input()) ?>" type="text" name="position" id="edit-staff-position" placeholder="e.g. IT Staff" maxlength="80" required>
+                    </label>
+                    <label class="<?= e(ui_label()) ?>">Hire date <span class="font-normal text-muted-foreground">(optional)</span>
+                        <input class="<?= e(ui_input()) ?>" type="date" name="hired_on" id="edit-staff-hired" min="1970-01-01" max="<?= e(today_date()) ?>">
+                        <span class="mt-1 block text-xs font-normal text-muted-foreground">Company hire date, any year. Records only.</span>
+                    </label>
+                    <label class="<?= e(ui_label()) ?>">DASW start date
+                        <input class="<?= e(ui_input()) ?>" type="date" name="joined_on" id="edit-staff-joined" max="<?= e(now_dt()->modify('+90 days')->format('Y-m-d')) ?>" required>
+                        <span class="mt-1 block text-xs font-normal text-muted-foreground">Attendance counts from this day. A new date cannot be more than <?= DASW_START_BACKDATE_DAYS ?> days back.</span>
+                    </label>
+                    <label class="<?= e(ui_label()) ?> flex items-center gap-2 font-semibold">
+                        <input type="checkbox" name="active" id="edit-staff-active" class="h-4 w-4 rounded border-input text-primary focus:ring-ring" value="1">
+                        Active
+                    </label>
+                    <label class="<?= e(ui_label()) ?>">New password
+                        <input class="<?= e(ui_input()) ?>" type="password" name="password" id="edit-staff-password" placeholder="Leave blank to keep" minlength="8" maxlength="72" autocomplete="new-password">
+                    </label>
+                    <label class="<?= e(ui_label()) ?> flex items-center gap-2 font-semibold">
+                        <input type="checkbox" name="must_change_password" id="edit-staff-must-change" value="1" class="h-4 w-4 rounded border-input text-primary focus:ring-ring">
+                        Force change on next login
+                    </label>
+                </div>
+                <div class="mt-auto flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-card px-5 py-4 sm:flex-row sm:justify-end">
+                    <button type="button" class="<?= e(ui_btn('secondary')) ?> w-full sm:w-auto" data-staff-edit-close>Cancel</button>
+                    <button type="submit" class="<?= e(ui_btn('primary')) ?> w-full sm:w-auto">Save changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var modal = document.getElementById('staff-edit-modal');
+    if (!modal) return;
+    var form = document.getElementById('staff-edit-form');
+    var openBtn = null;
+
+    function openModal(data, trigger) {
+        openBtn = trigger || null;
+        document.getElementById('edit-staff-id').value = data.id || '';
+        document.getElementById('edit-staff-name').value = data.name || '';
+        document.getElementById('edit-staff-username').value = data.username || '';
+        document.getElementById('edit-staff-department').value = data.department_id || '';
+        document.getElementById('edit-staff-position').value = data.position || '';
+        document.getElementById('edit-staff-joined').value = data.joined_on || '';
+        document.getElementById('edit-staff-hired').value = data.hired_on || '';
+        document.getElementById('edit-staff-active').checked = data.active === '1';
+        document.getElementById('edit-staff-must-change').checked = data.must_change_password === '1';
+        document.getElementById('edit-staff-password').value = '';
+        modal.hidden = false;
+        modal.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+        document.getElementById('edit-staff-name').focus();
+    }
+
+    function closeModal() {
+        modal.classList.add('hidden');
+        modal.hidden = true;
+        document.body.classList.remove('overflow-hidden');
+        if (openBtn) openBtn.focus();
+    }
+
+    document.querySelectorAll('[data-edit-staff]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var raw = btn.getAttribute('data-edit-staff');
+            if (!raw) return;
+            try {
+                openModal(JSON.parse(raw), btn);
+            } catch (err) {
+                console.error(err);
+            }
+        });
+    });
+
+    modal.querySelectorAll('[data-staff-edit-close]').forEach(function (el) {
+        el.addEventListener('click', closeModal);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.hidden) closeModal();
+    });
+})();
+</script>
 <?php render_footer(); ?>

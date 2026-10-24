@@ -1,3 +1,134 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * shadcn-inspired design tokens (Warlen brand mapped in).
+ * PHP pages keep working on XAMPP / InfinityFree via compiled app.css.
+ */
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 221 83% 33%; /* Warlen blue #1e3a8a-ish */
+    --primary-foreground: 210 40% 98%;
+    --secondary: 214 32% 91%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 25 95% 53%; /* Warlen orange CTA */
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 25 95% 53%;
+    --radius: 0.5rem;
+    --sidebar: 222 47% 11%;
+    --sidebar-foreground: 210 40% 96%;
+    --sidebar-accent: 221 83% 28%;
+    --sidebar-border: 217 33% 17%;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 222 47% 7%;
+    --foreground: 210 40% 96%;
+    --card: 222 41% 11%;
+    --card-foreground: 210 40% 96%;
+    --popover: 222 41% 11%;
+    --popover-foreground: 210 40% 96%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 217 33% 18%;
+    --secondary-foreground: 210 40% 96%;
+    --muted: 217 33% 15%;
+    --muted-foreground: 215 20% 68%;
+    --accent: 25 95% 53%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 56%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 217 33% 20%;
+    --input: 217 33% 24%;
+    --ring: 25 95% 53%;
+    --sidebar: 222 47% 5%;
+    --sidebar-foreground: 210 40% 96%;
+    --sidebar-accent: 217 33% 17%;
+    --sidebar-border: 217 33% 14%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/*
+ * Dark mode for the few fixed Tailwind colors used in status cards and badges.
+ * Light mode keeps the original classes untouched.
+ */
+@media screen {
+.dark .bg-white,
+.dark .odd\:bg-white:nth-child(odd) { background-color: hsl(var(--card)); }
+.dark .bg-white\/95 { background-color: hsl(var(--card) / 0.95); }
+.dark .border-slate-200 { border-color: hsl(var(--border)); }
+.dark .bg-slate-50\/60 { background-color: hsl(var(--muted) / 0.6); }
+.dark .text-slate-500 { color: hsl(var(--muted-foreground)); }
+.dark .text-slate-800 { color: hsl(var(--foreground)); }
+
+.dark .bg-amber-50 { background-color: rgb(245 158 11 / 0.1); }
+.dark .bg-amber-100,
+.dark .hover\:bg-amber-100:hover { background-color: rgb(245 158 11 / 0.18); }
+.dark .border-amber-300 { border-color: rgb(245 158 11 / 0.45); }
+.dark .text-amber-700,
+.dark .text-amber-800 { color: #fbbf24; }
+.dark .text-amber-900,
+.dark .text-amber-950 { color: #fde68a; }
+
+.dark .bg-sky-50 { background-color: rgb(14 165 233 / 0.1); }
+.dark .bg-sky-100 { background-color: rgb(14 165 233 / 0.18); }
+.dark .border-sky-200,
+.dark .border-sky-300 { border-color: rgb(14 165 233 / 0.4); }
+.dark .text-sky-700 { color: #38bdf8; }
+.dark .text-sky-900,
+.dark .text-sky-950 { color: #bae6fd; }
+
+.dark .bg-indigo-50 { background-color: rgb(99 102 241 / 0.12); }
+.dark .bg-indigo-100 { background-color: rgb(99 102 241 / 0.2); }
+.dark .border-indigo-200 { border-color: rgb(99 102 241 / 0.4); }
+.dark .text-indigo-800,
+.dark .text-indigo-900 { color: #c7d2fe; }
+
+.dark .bg-violet-50 { background-color: rgb(139 92 246 / 0.12); }
+.dark .bg-violet-100 { background-color: rgb(139 92 246 / 0.2); }
+.dark .border-violet-200 { border-color: rgb(139 92 246 / 0.4); }
+.dark .text-violet-800 { color: #ddd6fe; }
+
+.dark .bg-orange-50 { background-color: rgb(249 115 22 / 0.12); }
+.dark .text-orange-700,
+.dark .text-orange-800 { color: #fdba74; }
+.dark .text-blue-950 { color: #bfdbfe; }
+}
+
+/* Printouts always use the light palette. */
+@media print {
+  .dark {
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --primary: 221 83% 33%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 47%;
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+  }
+}

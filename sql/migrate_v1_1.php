@@ -1,20 +1,25 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/_migration_guard.php';
+migration_guard();
+
 /**
  * Run once (browser or CLI): php sql/migrate_v1_1.php
  * Adds weekend settings, holidays, late_requests, attendance.note
  */
 require_once __DIR__ . '/../includes/helpers.php';
 
-function column_exists(PDO $pdo, string $table, string $column): bool
-{
-    $stmt = $pdo->prepare(
-        'SELECT COUNT(*) FROM information_schema.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
-    );
-    $stmt->execute([$table, $column]);
-    return (int) $stmt->fetchColumn() > 0;
+if (!function_exists('column_exists')) {
+    function column_exists(PDO $pdo, string $table, string $column): bool
+    {
+        $stmt = $pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
+        );
+        $stmt->execute([$table, $column]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
 }
 
 $pdo = db();

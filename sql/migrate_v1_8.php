@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/_migration_guard.php';
+migration_guard();
+
 /**
  * Run once: php sql/migrate_v1_8.php
  * (or open in browser on the host)

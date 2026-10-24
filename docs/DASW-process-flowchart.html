@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DASW process flowchart</title>
+  <style>
+    :root { --navy: #0a1f44; --paper: #f4f7fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: var(--paper); color: var(--navy); }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; background: var(--navy); color: #fff; }
+    header h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    header p { margin: 4px 0 0; font-size: 13px; color: #c9d6ea; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+    .primary { background: #e85d04; color: #fff; }
+    .ghost { background: #fff; color: var(--navy); }
+    main { padding: 24px; }
+    .sheet { max-width: 1500px; margin: 0 auto; background: #fff; border: 1px solid #d5deea; border-radius: 12px; overflow: auto; }
+    svg { display: block; width: 100%; height: auto; }
+    @page { size: A4 landscape; margin: 7mm; }
+    @media print {
+      html, body { background: #fff; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; }
+      header { display: none !important; }
+      main { padding: 0; margin: 0; height: 100%; }
+      .sheet { max-width: none; height: 100%; border: 0; border-radius: 0; overflow: visible; }
+      svg { width: 100%; height: 100%; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>DASW process flowchart</h1>
+      <p>Warlen Industrial Sales Corporation · one landscape page for printing</p>
+    </div>
+    <div class="actions">
+      <button class="ghost" type="button" onclick="window.print()">Print or save as PDF</button>
+      <button class="primary" type="button" id="download">Download SVG</button>
+    </div>
+  </header>
+  <main>
+    <div class="sheet">
+      <svg id="chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="chart-title chart-desc">
+        <title id="chart-title">DASW process flowchart</title>
+        <desc id="chart-desc">How an employee account is created and used, how the morning Advance sets attendance (Present, Half-day, or Absent), how the accomplishment and overtime reports work in the evening, and what HR and the Board monitor.</desc>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#17458f"/>
+          </marker>
+          <style>
+            .box { fill: #DCE6F7; stroke: #17458f; stroke-width: 1.6; }
+            .ask { fill: #FFF2CC; stroke: #17458f; stroke-width: 1.6; }
+            .good { fill: #C6E0B4; stroke: #2f6f3e; stroke-width: 1.6; }
+            .half { fill: #fde68a; stroke: #b78103; stroke-width: 1.6; }
+            .bad { fill: #F8D0D0; stroke: #9b2c2c; stroke-width: 1.6; }
+            .muted { fill: #eef1f5; stroke: #64748b; stroke-width: 1.6; }
+            .end { fill: #0a1f44; stroke: #0a1f44; stroke-width: 1.6; }
+            .lane { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1; }
+            .note { fill: #f8fafc; stroke: #d5deea; stroke-width: 1.2; }
+            .head { font-family: "Segoe UI", Arial, sans-serif; font-size: 13px; font-weight: 750; fill: #17458f; letter-spacing: .02em; }
+            .label { font-family: "Segoe UI", Arial, sans-serif; font-size: 13px; font-weight: 650; fill: #0a1f44; }
+            .small { font-family: "Segoe UI", Arial, sans-serif; font-size: 11.5px; font-weight: 600; fill: #0a1f44; }
+            .tiny { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5px; font-weight: 500; fill: #334155; }
+            .white { fill: #ffffff; }
+            .edge { font-family: "Segoe UI", Arial, sans-serif; font-size: 11px; font-weight: 700; fill: #e85d04; }
+            .line { fill: none; stroke: #17458f; stroke-width: 1.6; marker-end: url(#arrow); }
+            .join { fill: none; stroke: #17458f; stroke-width: 1.6; }
+            .title { font-family: "Segoe UI", Arial, sans-serif; font-size: 22px; font-weight: 750; fill: #0a1f44; }
+            .sub { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; fill: #475569; }
+            .footnote { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; fill: #0a1f44; }
+          </style>
+        </defs>
+        <rect width="1600" height="900" fill="#ffffff"/>
+        <text class="title" x="20" y="30">DASW process</text>
+        <text class="sub" x="182" y="30">From creating the account to HR and Board monitoring</text>
+
+        <!-- Lanes -->
+        <rect class="lane" x="20" y="40" width="345" height="660" rx="10"/>
+        <rect class="lane" x="385" y="40" width="425" height="660" rx="10"/>
+        <rect class="lane" x="830" y="40" width="400" height="660" rx="10"/>
+        <rect class="lane" x="1250" y="40" width="330" height="660" rx="10"/>
+        <text class="head" x="34" y="60">1 · ACCOUNT AND SIGN-IN</text>
+        <text class="head" x="399" y="60">2 · MORNING: ADVANCE AND ATTENDANCE</text>
+        <text class="head" x="844" y="60">3 · EVENING: ACCOMPLISHMENT AND OVERTIME</text>
+        <text class="head" x="1264" y="60">4 · HR AND BOARD REVIEW</text>
+
+        <!-- ========== Column 1: account ========== -->
+        <rect class="box" x="40" y="80" width="300" height="66" rx="8"/>
+        <text class="label" x="190" y="102" text-anchor="middle">HR creates the staff account</text>
+        <text class="tiny" x="190" y="120" text-anchor="middle">Name · employee ID · department</text>
+        <text class="tiny" x="190" y="136" text-anchor="middle">position · start date (all required)</text>
+        <path class="line" d="M190 146 V164"/>
+
+        <rect class="box" x="40" y="164" width="300" height="48" rx="8"/>
+        <text class="small" x="190" y="184" text-anchor="middle">System gives the employee ID</text>
+        <text class="small" x="190" y="201" text-anchor="middle">(WISC-000123) and a temporary password</text>
+        <path class="line" d="M190 212 V230"/>
+
+        <rect class="box" x="40" y="230" width="300" height="48" rx="8"/>
+        <text class="small" x="190" y="250" text-anchor="middle">Employee opens the company website</text>
+        <text class="small" x="190" y="267" text-anchor="middle">and clicks Employee Login</text>
+        <path class="line" d="M190 278 V296"/>
+
+        <rect class="box" x="40" y="296" width="300" height="48" rx="8"/>
+        <text class="small" x="190" y="316" text-anchor="middle">Signs in with the employee ID</text>
+        <text class="small" x="190" y="333" text-anchor="middle">and the temporary password</text>
+        <path class="line" d="M190 344 V362"/>
+
+        <polygon class="ask" points="190,362 272,402 190,442 108,402"/>
+        <text class="label" x="190" y="407" text-anchor="middle">First sign-in?</text>
+        <text class="edge" x="198" y="457">Yes</text>
+        <text class="edge" x="278" y="394">No</text>
+        <path class="line" d="M190 442 V460"/>
+        <path class="join" d="M272 402 H352 V538"/>
+        <path class="line" d="M352 538 H340"/>
+
+        <rect class="box" x="40" y="460" width="300" height="40" rx="8"/>
+        <text class="label" x="190" y="485" text-anchor="middle">Sets a new password</text>
+        <path class="line" d="M190 500 V518"/>
+
+        <rect class="box" x="40" y="518" width="300" height="40" rx="8"/>
+        <text class="label" x="190" y="543" text-anchor="middle">Opens the dashboard</text>
+        <path class="line" d="M190 558 V576"/>
+
+        <rect class="muted" x="40" y="576" width="300" height="48" rx="8"/>
+        <text class="small" x="190" y="596" text-anchor="middle">Optional: uploads a profile photo</text>
+        <text class="tiny" x="190" y="613" text-anchor="middle">so HR and the Board can recognize them</text>
+
+        <path class="join" d="M190 624 V650 H372 V120"/>
+        <path class="line" d="M372 120 H425"/>
+
+        <!-- ========== Column 2: morning ========== -->
+        <polygon class="ask" points="510,84 595,120 510,156 425,120"/>
+        <text class="label" x="510" y="125" text-anchor="middle">Working day?</text>
+        <text class="edge" x="601" y="112">No</text>
+        <text class="edge" x="518" y="170">Yes</text>
+        <path class="line" d="M595 120 H640"/>
+        <rect class="muted" x="640" y="98" width="150" height="44" rx="8"/>
+        <text class="small" x="715" y="117" text-anchor="middle">Day off or holiday:</text>
+        <text class="small" x="715" y="133" text-anchor="middle">nothing needed</text>
+        <path class="line" d="M510 156 V176"/>
+
+        <polygon class="ask" points="510,176 595,214 510,252 425,214"/>
+        <text class="small" x="510" y="211" text-anchor="middle">Leave, sick, or</text>
+        <text class="small" x="510" y="226" text-anchor="middle">first day?</text>
+        <text class="edge" x="601" y="206">Yes</text>
+        <text class="edge" x="518" y="266">No</text>
+        <path class="line" d="M595 214 H640"/>
+        <rect class="muted" x="640" y="192" width="150" height="44" rx="8"/>
+        <text class="small" x="715" y="211" text-anchor="middle">No Advance needed</text>
+        <text class="small" x="715" y="227" text-anchor="middle">(not Absent)</text>
+        <path class="line" d="M510 252 V272"/>
+
+        <polygon class="ask" points="510,272 595,310 510,348 425,310"/>
+        <text class="small" x="510" y="307" text-anchor="middle">Advance between</text>
+        <text class="small" x="510" y="322" text-anchor="middle">12:00 and 8:00 AM?</text>
+        <text class="edge" x="601" y="302">Yes</text>
+        <text class="edge" x="518" y="362">No</text>
+        <path class="line" d="M595 310 H640"/>
+        <rect class="good" x="640" y="288" width="150" height="44" rx="8"/>
+        <text class="label" x="715" y="315" text-anchor="middle">Present</text>
+        <path class="line" d="M510 348 V368"/>
+
+        <polygon class="ask" points="510,368 595,406 510,444 425,406"/>
+        <text class="small" x="510" y="403" text-anchor="middle">Afternoon Advance</text>
+        <text class="small" x="510" y="418" text-anchor="middle">by 1:00 PM?</text>
+        <text class="edge" x="601" y="398">Yes</text>
+        <text class="edge" x="518" y="458">No</text>
+        <path class="line" d="M595 406 H640"/>
+        <rect class="half" x="640" y="384" width="150" height="44" rx="8"/>
+        <text class="label" x="715" y="403" text-anchor="middle">Half-day</text>
+        <text class="tiny" x="715" y="419" text-anchor="middle">plan covers 1:00 – 5:00 PM</text>
+        <path class="line" d="M510 444 V464"/>
+
+        <rect class="bad" x="440" y="464" width="140" height="44" rx="8"/>
+        <text class="label" x="510" y="491" text-anchor="middle">Absent</text>
+        <text class="tiny" x="400" y="540">Absent is recorded automatically after</text>
+        <text class="tiny" x="400" y="554">the cut-off, even on days nobody opens DASW.</text>
+
+        <path class="join" d="M790 120 H812"/>
+        <path class="join" d="M790 214 H812"/>
+        <path class="join" d="M790 310 H812"/>
+        <path class="join" d="M790 406 H812"/>
+        <path class="join" d="M580 486 H812"/>
+        <path class="join" d="M812 486 V72 H950"/>
+        <path class="line" d="M950 72 V90"/>
+
+        <!-- ========== Column 3: evening ========== -->
+        <rect class="box" x="870" y="90" width="160" height="44" rx="8"/>
+        <text class="small" x="950" y="109" text-anchor="middle">Does the planned work</text>
+        <text class="tiny" x="950" y="125" text-anchor="middle">8:00 AM – 5:00 PM</text>
+        <path class="line" d="M950 134 V150"/>
+
+        <polygon class="ask" points="950,150 1030,186 950,222 870,186"/>
+        <text class="small" x="950" y="183" text-anchor="middle">Accomplishment</text>
+        <text class="small" x="950" y="198" text-anchor="middle">5:00 – 5:30 PM?</text>
+        <text class="edge" x="1036" y="178">No</text>
+        <text class="edge" x="958" y="236">Yes</text>
+        <path class="line" d="M1030 186 H1060"/>
+        <rect class="bad" x="1060" y="164" width="150" height="44" rx="8"/>
+        <text class="small" x="1135" y="183" text-anchor="middle">After 5:30 PM:</text>
+        <text class="small" x="1135" y="199" text-anchor="middle">can no longer submit</text>
+        <path class="line" d="M950 222 V240"/>
+
+        <rect class="good" x="870" y="240" width="160" height="44" rx="8"/>
+        <text class="small" x="950" y="259" text-anchor="middle">Submits the</text>
+        <text class="small" x="950" y="275" text-anchor="middle">accomplishment report</text>
+        <path class="join" d="M950 284 V302"/>
+        <path class="join" d="M1135 208 V302 H950"/>
+        <path class="line" d="M950 302 V320"/>
+
+        <polygon class="ask" points="950,320 1030,356 950,392 870,356"/>
+        <text class="small" x="950" y="360" text-anchor="middle">Worked overtime?</text>
+        <text class="edge" x="1036" y="348">No</text>
+        <text class="edge" x="958" y="406">Yes</text>
+        <path class="line" d="M950 392 V410"/>
+
+        <rect class="box" x="870" y="410" width="160" height="54" rx="8"/>
+        <text class="small" x="950" y="431" text-anchor="middle">Files overtime (6–10 PM)</text>
+        <text class="tiny" x="950" y="448" text-anchor="middle">by 12:00 NN the next day</text>
+        <path class="line" d="M950 464 V482"/>
+
+        <polygon class="ask" points="950,482 1030,518 950,554 870,518"/>
+        <text class="small" x="950" y="522" text-anchor="middle">HR approves?</text>
+        <text class="edge" x="1036" y="510">Rejected</text>
+        <text class="edge" x="958" y="568">Approved</text>
+        <path class="line" d="M1030 518 H1085"/>
+        <rect class="muted" x="1085" y="496" width="125" height="44" rx="8"/>
+        <text class="small" x="1147" y="515" text-anchor="middle">Fixes, resubmits</text>
+        <text class="tiny" x="1147" y="531" text-anchor="middle">(back to pending)</text>
+        <path class="join" d="M1147 496 V437"/>
+        <path class="line" d="M1147 437 H1030"/>
+        <path class="line" d="M950 554 V572"/>
+
+        <rect class="good" x="870" y="572" width="160" height="40" rx="8"/>
+        <text class="small" x="950" y="597" text-anchor="middle">Day flagged overtime</text>
+        <path class="line" d="M950 612 V630"/>
+
+        <rect class="end" x="870" y="630" width="160" height="44" rx="8"/>
+        <text class="label white" x="950" y="657" text-anchor="middle">Day record complete</text>
+        <path class="join" d="M1030 356 H1222 V652"/>
+        <path class="line" d="M1222 652 H1030"/>
+
+        <path class="join" d="M950 674 V690 H1262 V72 H1415"/>
+        <path class="line" d="M1415 72 V90"/>
+
+        <!-- ========== Column 4: review ========== -->
+        <rect class="end" x="1285" y="90" width="260" height="44" rx="8"/>
+        <text class="label white" x="1415" y="117" text-anchor="middle">HR and the Board monitor</text>
+        <path class="line" d="M1415 134 V150"/>
+
+        <rect class="box" x="1285" y="150" width="260" height="42" rx="8"/>
+        <text class="small" x="1415" y="168" text-anchor="middle">Employees</text>
+        <text class="tiny" x="1415" y="183" text-anchor="middle">profile · photo · calendar · daily reports</text>
+        <rect class="box" x="1285" y="200" width="260" height="42" rx="8"/>
+        <text class="small" x="1415" y="218" text-anchor="middle">Attendance board</text>
+        <text class="tiny" x="1415" y="233" text-anchor="middle">HR records leave, sick, half-day · CSV export</text>
+        <rect class="box" x="1285" y="250" width="260" height="42" rx="8"/>
+        <text class="small" x="1415" y="268" text-anchor="middle">Reports</text>
+        <text class="tiny" x="1415" y="283" text-anchor="middle">per employee · any period · daily log · print / CSV</text>
+        <rect class="box" x="1285" y="300" width="260" height="42" rx="8"/>
+        <text class="small" x="1415" y="318" text-anchor="middle">Overtime</text>
+        <text class="tiny" x="1415" y="333" text-anchor="middle">HR approves or rejects</text>
+        <rect class="box" x="1285" y="350" width="260" height="42" rx="8"/>
+        <text class="small" x="1415" y="368" text-anchor="middle">Users, departments, settings</text>
+        <text class="tiny" x="1415" y="383" text-anchor="middle">HR only</text>
+        <rect class="muted" x="1285" y="410" width="260" height="48" rx="8"/>
+        <text class="small" x="1415" y="430" text-anchor="middle">Board of Directors</text>
+        <text class="tiny" x="1415" y="447" text-anchor="middle">sees the same pages, view only</text>
+
+        <!-- ========== Notes ========== -->
+        <rect class="note" x="20" y="720" width="1560" height="160" rx="10"/>
+        <text class="footnote" x="40" y="746"><tspan font-weight="700">Sign-in:</tspan> the username is the employee ID (WISC-000123). The temporary password must be changed at first sign-in. Deactivated accounts are signed out right away.</text>
+        <text class="footnote" x="40" y="770"><tspan font-weight="700">Advance:</tspan> 12:00 AM to 8:00 AM the same day marks Present. Missed it? An afternoon Advance (1:00 – 5:00 PM slots only) by 1:00 PM records a Half-day; otherwise Absent.</text>
+        <text class="footnote" x="40" y="794"><tspan font-weight="700">Not needed:</tspan> days off, holidays, leave and sick days set by HR, and an employee's first day (grace). A half-day counts as 0.5 present and 0.5 absent.</text>
+        <text class="footnote" x="40" y="818"><tspan font-weight="700">Accomplishment report:</tspan> draft during the day; submit 5:00 PM to 5:30 PM the same day only. <tspan font-weight="700">Overtime:</tspan> 6:00 PM to 10:00 PM; file the report by 12:00 noon the next day.</text>
+        <text class="footnote" x="40" y="842"><tspan font-weight="700">Rules on every form:</tspan> % must be 0 – 100; remarks are required below 100% on overtime; no brackets on overtime; overtime hours must match time-in and time-out.</text>
+        <text class="footnote" x="40" y="866"><tspan font-weight="700">Access:</tspan> employees see only their own records. HR can change records; the Board of Directors can only view.</text>
+      </svg>
+    </div>
+  </main>
+  <script>
+    document.getElementById('download').addEventListener('click', function () {
+      var svg = document.getElementById('chart');
+      var xml = new XMLSerializer().serializeToString(svg);
+      if (xml.indexOf('xmlns=') === -1) {
+        xml = xml.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+      var blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'DASW-process-flowchart.svg';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+    });
+  </script>
+</body>
+</html>

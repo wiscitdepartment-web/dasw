@@ -1,7 +1,7 @@
 {
-  "name": "DASW - Daily Advance & Scope of Work",
+  "name": "DASW - Daily Advance Scope of Work",
   "short_name": "DASW",
-  "description": "Daily Advance Report, attendance, and Advance vs Daily SOW matching.",
+  "description": "Daily Advance Report and attendance linked to the Advance deadline.",
   "start_url": "./login.php",
   "scope": "./",
   "display": "standalone",

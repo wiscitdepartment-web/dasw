@@ -8,68 +8,147 @@ if ($user['role'] !== 'staff') {
 }
 
 $settings = get_settings();
-$today = today_date();
-$advance = fetch_report((int) $user['id'], $today, 'advance');
-$existing = fetch_report((int) $user['id'], $today, 'actual');
-$open = is_submission_open($user, $today, $settings['actual_deadline']);
-$joinGrace = has_join_day_grace($user, $today);
+$window = accomplishment_context($settings);
+$reportDate = $window['date'];
+$open = $window['open'];
+$userId = (int) $user['id'];
+$existing = fetch_report($userId, $reportDate, 'actual');
+$advance = fetch_report($userId, $reportDate, 'advance');
+$openL = dar_opens_label();
+$closeL = dar_closes_label();
+// Staff may write and save a draft any time on a working day until the window closes; submitting is DAR_OPENS–DAR_CLOSES only.
+$canDraft = in_array($window['status'], ['before_open', 'open_today'], true);
+$readonly = !$canDraft;
 
-if (!$advance) {
-    flash('error', 'Submit your Advance first before filing Daily SOW.');
-    redirect('advance.php');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['autosave'] ?? '') === '1') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!$canDraft || ($_POST['report_date'] ?? '') !== $reportDate) {
+        http_response_code(409);
+        echo json_encode(['ok' => false, 'message' => 'The Daily Accomplishment Report is closed.']);
+        exit;
+    }
+    save_report_draft($userId, $reportDate, 'actual', rows_from_post($_POST));
+    echo json_encode(['ok' => true, 'saved_at' => format_clock(now_dt()->format('H:i'))]);
+    exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!$open && $existing) {
-        flash('error', 'Daily SOW deadline has passed. Editing is locked.');
+    if (!$canDraft) {
+        flash('error', 'The Daily Accomplishment Report can only be submitted from ' . $openL . ' to ' . $closeL . '. After ' . $closeL . ' it can no longer be submitted.');
         redirect('actual.php');
     }
-    if (!$open && !$existing) {
-        flash('error', 'Daily SOW deadline has passed.');
-        redirect('dashboard.php');
+
+    $postedDate = (string) ($_POST['report_date'] ?? '');
+    if ($postedDate !== $reportDate) {
+        flash('error', 'This accomplishment report is for ' . $reportDate . ' only.');
+        redirect('actual.php');
+    }
+
+    $action = (string) ($_POST['action'] ?? 'save');
+    if ($action === 'copy_advance') {
+        if (!$advance) {
+            flash('error', 'No Advance was submitted for ' . $reportDate . '.');
+            redirect('actual.php');
+        }
+        save_report_draft($userId, $reportDate, 'actual', sanitize_copied_rows($advance['rows']));
+        flash('success', 'Copied your Advance into a draft. Update what you actually finished, then submit between ' . $openL . ' and ' . $closeL . '.');
+        redirect('actual.php');
+    }
+
+    if ($action === 'discard_draft') {
+        delete_report_draft($userId, $reportDate, 'actual');
+        flash('success', 'Draft discarded.');
+        redirect('actual.php');
     }
 
     $rows = rows_from_post($_POST);
-    $error = validate_report_rows($rows);
-    if ($error) {
-        flash('error', $error);
+
+    if ($action === 'save_draft' || !$open) {
+        save_report_draft($userId, $reportDate, 'actual', $rows);
+        flash('success', $open
+            ? 'Draft saved. Press Submit before ' . $closeL . ' to file it.'
+            : 'Draft saved. You can keep editing; Submit opens at ' . $openL . '.');
         redirect('actual.php');
     }
 
-    save_report((int) $user['id'], $today, 'actual', $rows, now_dt());
-    flash('success', 'Daily SOW submitted. You can review Advance vs Actual in History.');
-    redirect('history.php?date=' . urlencode($today));
+    $error = validate_report_rows($rows);
+    if ($error) {
+        save_report_draft($userId, $reportDate, 'actual', $rows);
+        flash('error', $error . ' Your entries were kept as a draft.');
+        redirect('actual.php');
+    }
+
+    save_report($userId, $reportDate, 'actual', $rows, now_dt());
+    delete_report_draft($userId, $reportDate, 'actual');
+    flash('success', 'Daily Accomplishment Report submitted for ' . $reportDate . '.');
+    redirect('actual.php');
 }
 
-if ($existing) {
-    $rows = $existing['rows'];
-} else {
-    $rows = $advance['rows'];
-}
-$readonly = $existing && !$open;
+$draft = $canDraft ? fetch_report_draft($userId, $reportDate, 'actual') : null;
+$hasDraft = $draft !== null;
+$rows = $draft['rows'] ?? ($existing['rows'] ?? empty_rows());
+$draftSavedAt = $hasDraft ? format_clock(substr($draft['updated_at'], 11, 5)) : '';
+$tz = new DateTimeZone(app_timezone());
+$opensAt = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $reportDate . ' ' . DAR_OPENS . ':00', $tz);
+$closesAt = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $reportDate . ' ' . DAR_CLOSES . ':00', $tz);
 
-render_header('Daily SOW', $user);
+render_header('Daily Accomplishment Report', $user);
 ?>
 <section class="<?= e(ui_panel()) ?>">
-    <p class="text-sm text-slate-600">
-        Accomplished scope of work (what you really did). Prefills from your Advance — edit what changed.
-        Deadline: <strong class="text-slate-900"><?= e(substr($settings['actual_deadline'], 0, 5)) ?></strong>
+    <p class="<?= e(ui_card_desc()) ?>">
+        Log what you finished today. You can write and save a draft during working hours, then submit from
+        <strong class="text-foreground"><?= e($openL) ?></strong>
+        to
+        <strong class="text-foreground"><?= e($closeL) ?></strong>
+        only. After <?= e($closeL) ?> it can no longer be submitted.
     </p>
-    <?php if ($joinGrace): ?>
-        <div class="mt-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
-            <strong>First-day grace:</strong> you can still submit Daily SOW until midnight today
-            (even after <?= e(substr($settings['actual_deadline'], 0, 5)) ?>).
-        </div>
+    <?php if ($window['status'] === 'open_today'): ?>
+        <?= ui_alert('info', 'Open now · closes ' . e($closeL), 'This form is for ' . e($reportDate) . '. You can submit or update it until ' . e($closeL) . ' today.', 'mt-3') ?>
+    <?php elseif ($window['status'] === 'before_open'): ?>
+        <?= ui_alert('warning', 'Write now, submit at ' . e($openL), 'Fill in what you finish as the day goes and press <strong>Save draft</strong>. The <strong>Submit</strong> button unlocks at ' . e($openL) . ' and stays open only until ' . e($closeL) . '.', 'mt-3') ?>
+    <?php elseif ($window['status'] === 'after_close'): ?>
+        <?= ui_alert('default', 'Closed', 'Today’s Daily Accomplishment Report closed at ' . e($closeL) . '. It can no longer be submitted.', 'mt-3') ?>
+    <?php else: ?>
+        <?= ui_alert('default', 'Closed', 'There is no accomplishment report to file right now. It opens from ' . e($openL) . ' to ' . e($closeL) . ' on the next working day.', 'mt-3') ?>
+    <?php endif; ?>
+    <?php if ($existing): ?>
+        <p class="mt-3 text-xs text-muted-foreground">Last submitted <?= e((string) ($existing['submitted_at'] ?? '')) ?>.</p>
+    <?php endif; ?>
+    <?php if (!$readonly && $advance): ?>
+        <form method="post" action="<?= e(base_url('actual.php')) ?>" class="mt-4">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="copy_advance">
+            <input type="hidden" name="report_date" value="<?= e($reportDate) ?>">
+            <button class="<?= e(ui_btn('secondary')) ?>" type="submit"<?= $hasDraft ? ' onclick="return confirm(\'Replace your saved draft with your Advance?\')"' : '' ?>>Copy Advance for <?= e($reportDate) ?></button>
+            <p class="mt-2 text-xs text-muted-foreground">Fills the form from that day’s planned tasks. Change them to what you actually finished, then submit.</p>
+        </form>
+    <?php endif; ?>
+    <?php if ($hasDraft): ?>
+        <form method="post" action="<?= e(base_url('actual.php')) ?>" class="mt-3">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="discard_draft">
+            <input type="hidden" name="report_date" value="<?= e($reportDate) ?>">
+            <button class="<?= e(ui_btn('link')) ?>" type="submit" onclick="return confirm('Discard your saved draft?')">Discard draft</button>
+        </form>
     <?php endif; ?>
 </section>
 <?php
-render_qf_report_form(
-    base_url('actual.php'),
-    'actual',
-    $today,
-    $rows,
-    $user,
-    (bool) $readonly,
-    $existing ? 'Update Daily SOW' : 'Submit Daily SOW'
-);
+if (!in_array($window['status'], ['closed', 'after_close'], true) || $existing) {
+    render_qf_report_form(
+        base_url('actual.php'),
+        'actual',
+        $reportDate,
+        $rows,
+        $user,
+        $readonly,
+        $existing ? 'Update accomplishment' : 'Submit accomplishment',
+        [
+            'draft' => $canDraft,
+            'can_submit' => $open,
+            'submit_opens_at' => $opensAt ? $opensAt->getTimestamp() : 0,
+            'submit_closes_at' => $closesAt ? $closesAt->getTimestamp() : 0,
+            'draft_saved_at' => $draftSavedAt,
+        ]
+    );
+}
 render_footer();

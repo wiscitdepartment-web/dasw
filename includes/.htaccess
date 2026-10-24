@@ -1,0 +1,2 @@
+# Shared PHP code is included by pages, never opened directly.
+Require all denied

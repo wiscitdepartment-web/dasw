@@ -162,18 +162,32 @@ function qf_form_labels(): array
 function qf_note(string $variant): string
 {
     if ($variant === 'actual') {
-        return "NOTE: Upon completing your assigned objectives, please document and update your scope of work report to ensure transparency and project alignment. Accurately reporting completed tasks assists management in tracking project milestones, assessing resource allocation, and maintaining professional accountability. Please submit your accomplished scope of work report either on the day of (after 5:00 PM) or the next day, no later than 8:00 AM to your immediate Department Head or Team Leader.";
+        return "NOTE: Upon completing your assigned objectives, please document and update your scope of work report to ensure transparency and project alignment. Accurately reporting completed tasks assists management in tracking project milestones, assessing resource allocation, and maintaining professional accountability. Please submit your Daily Accomplishment Report the same day, from " . dar_opens_label() . ' to ' . dar_closes_label() . ' only. After ' . dar_closes_label() . ' it can no longer be submitted.';
     }
-    return "NOTE: Utilizing a daily to-do list report optimizes time management, minimizes operational stress, and ensures effective task tracking across key responsibilities. Documenting objectives fosters greater prioritization and professional accountability throughout the workday.\nPlease submit your to-do list either the day before or on the day of, no later than 8:00 AM to your immediate Department Head or Team Leader.";
+    return "NOTE: Utilizing a daily to-do list report optimizes time management, minimizes operational stress, and ensures effective task tracking across key responsibilities. Documenting objectives fosters greater prioritization and professional accountability throughout the workday.\nPlease submit your Advance the same day only, from 12:00 AM to 8:00 AM. After 8:00 AM it can no longer be submitted.";
 }
 
-function get_settings(): array
+/** Settings row, read once per request (pass $refresh after saving to re-read). */
+function get_settings(bool $refresh = false): array
 {
+    static $cache = null;
+    if ($cache !== null && !$refresh) {
+        return $cache;
+    }
     $row = db()->query('SELECT * FROM settings WHERE id = 1')->fetch();
     if (!$row) {
         throw new RuntimeException('Settings row missing. Run sql/schema.sql.');
     }
-    return $row;
+    if (!isset($row['actual_deadline'])) {
+        $row['actual_deadline'] = '17:00:00';
+    }
+    if (!isset($row['weekend_sat_off'])) {
+        $row['weekend_sat_off'] = 1;
+    }
+    if (!isset($row['weekend_sun_off'])) {
+        $row['weekend_sun_off'] = 1;
+    }
+    return $cache = $row;
 }
 
 function app_timezone(): string
@@ -389,6 +403,68 @@ function generate_temp_password(): string
     return $out;
 }
 
+/**
+ * Normalize / validate Warlen employee ID as username: WISC-000000
+ * Accepts "WISC-000123", "wisc-123", or "123" → "WISC-000123"
+ */
+function normalize_staff_username(string $raw): ?string
+{
+    $raw = strtoupper(trim($raw));
+    if ($raw === '') {
+        return null;
+    }
+    if (preg_match('/^WISC-(\d{1,6})$/', $raw, $m)) {
+        return 'WISC-' . str_pad($m[1], 6, '0', STR_PAD_LEFT);
+    }
+    if (preg_match('/^(\d{1,6})$/', $raw, $m)) {
+        return 'WISC-' . str_pad($m[1], 6, '0', STR_PAD_LEFT);
+    }
+    return null;
+}
+
+/**
+ * Next Warlen staff username (WISC-000001, WISC-000002, …).
+ */
+function generate_staff_username(): string
+{
+    $next = 1;
+    try {
+        $rows = db()->query(
+            "SELECT username FROM users WHERE username LIKE 'WISC-%'"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        $max = 0;
+        foreach ($rows as $u) {
+            if (preg_match('/^WISC-(\d{6})$/i', (string) $u, $m)) {
+                $n = (int) $m[1];
+                if ($n > $max) {
+                    $max = $n;
+                }
+            }
+        }
+        $next = $max + 1;
+    } catch (Throwable $e) {
+        $next = 1;
+    }
+
+    if ($next < 1) {
+        $next = 1;
+    }
+    if ($next > 999999) {
+        $next = 999999;
+    }
+
+    for ($i = 0; $i < 50; $i++) {
+        $candidate = 'WISC-' . str_pad((string) ($next + $i), 6, '0', STR_PAD_LEFT);
+        $chk = db()->prepare('SELECT 1 FROM users WHERE username = ? LIMIT 1');
+        $chk->execute([$candidate]);
+        if (!$chk->fetchColumn()) {
+            return $candidate;
+        }
+    }
+
+    return 'WISC-' . str_pad((string) (time() % 1000000), 6, '0', STR_PAD_LEFT);
+}
+
 function normalize_text(string $value): string
 {
     $value = preg_replace('/\s+/u', ' ', trim($value)) ?? '';
@@ -415,74 +491,66 @@ function active_reminders(array $user): array
     $lead = reminder_lead_minutes() * 60;
 
     if (($user['role'] ?? '') === 'manager') {
-        try {
-            $pending = (int) db()->query(
-                "SELECT COUNT(*) FROM late_requests WHERE status = 'pending'"
-            )->fetchColumn();
-        } catch (Throwable $e) {
-            $pending = 0;
-        }
-        if ($pending > 0) {
-            $out[] = [
-                'level' => 'warn',
-                'text' => $pending === 1
-                    ? '1 late Advance request waiting for review.'
-                    : $pending . ' late Advance requests waiting for review.',
-                'href' => base_url('manager/late_requests.php'),
-            ];
-        }
         return $out;
     }
 
-    if (($user['role'] ?? '') !== 'staff' || !is_working_day($today)) {
+    if (($user['role'] ?? '') !== 'staff') {
+        return $out;
+    }
+
+    $accomplishment = accomplishment_context($settings);
+    if ($accomplishment['open']) {
+        $filed = fetch_report((int) $user['id'], $accomplishment['date'], 'actual');
+        if (!$filed) {
+            $out[] = [
+                'level' => 'info',
+                'text' => 'Daily Accomplishment Report is open for ' . $accomplishment['date']
+                    . '. Submit it between ' . dar_opens_label() . ' and ' . dar_closes_label() . ' today. After ' . dar_closes_label() . ' it can no longer be submitted.',
+                'href' => base_url('actual.php'),
+            ];
+        }
+    }
+
+    $overtime = overtime_context();
+    if ($overtime['open']) {
+        $filedOt = fetch_overtime_report((int) $user['id'], $overtime['date']);
+        if (!$filedOt) {
+            $out[] = [
+                'level' => 'info',
+                'text' => 'Overtime accomplishment report is open for ' . $overtime['date']
+                    . '. Submit it no later than 12:00 noon the following day.',
+                'href' => base_url('overtime.php'),
+            ];
+        }
+    }
+
+    if (!is_working_day($today)) {
         return $out;
     }
 
     $uid = (int) $user['id'];
     $advance = fetch_report($uid, $today, 'advance');
-    $actual = fetch_report($uid, $today, 'actual');
     $advanceOpen = is_before_deadline($today, $settings['advance_deadline']);
-    $actualOpen = is_before_deadline($today, $settings['actual_deadline']);
 
     if (!$advance && $advanceOpen) {
         $left = seconds_until_deadline($today, $settings['advance_deadline']);
         if ($left <= $lead) {
             $out[] = [
                 'level' => 'urgent',
-                'text' => 'Advance deadline soon (' . format_countdown($left) . '). Submit before '
-                    . substr($settings['advance_deadline'], 0, 5) . ' to mark Present.',
+                'text' => 'Advance deadline soon (' . format_countdown($left) . '). Submit from 12:00 AM to '
+                    . advance_deadline_label($settings) . ' today to mark Present.',
                 'href' => base_url('advance.php'),
             ];
         }
     }
 
-    if ($advance && !$actual && $actualOpen) {
-        $left = seconds_until_deadline($today, $settings['actual_deadline']);
-        if ($left <= $lead) {
-            $out[] = [
-                'level' => 'warn',
-                'text' => 'Daily SOW due soon (' . format_countdown($left) . '). Submit by '
-                    . substr($settings['actual_deadline'], 0, 5) . '.',
-                'href' => base_url('actual.php'),
-            ];
-        }
-    }
-
-    try {
-        $lateStmt = db()->prepare(
-            "SELECT status FROM late_requests WHERE user_id = ? AND request_date = ? LIMIT 1"
-        );
-        $lateStmt->execute([$uid, $today]);
-        $lateStatus = $lateStmt->fetchColumn();
-        if ($lateStatus === 'pending') {
-            $out[] = [
-                'level' => 'info',
-                'text' => 'Your late Advance request is pending manager review.',
-                'href' => base_url('late_request.php'),
-            ];
-        }
-    } catch (Throwable $e) {
-        // table may be missing
+    if (!$advance && !$advanceOpen && advance_window($user, $today, $settings) === 'afternoon') {
+        $out[] = [
+            'level' => 'urgent',
+            'text' => 'You missed the ' . advance_deadline_label($settings) . ' cut-off. Submit an afternoon Advance for 1:00 – 5:00 PM by '
+                . format_clock(afternoon_advance_cutoff()) . ' to be recorded as Half-day instead of Absent.',
+            'href' => base_url('advance.php'),
+        ];
     }
 
     return $out;
@@ -594,24 +662,337 @@ function fetch_report(int $userId, string $date, string $type): ?array
     return $report;
 }
 
-function rows_from_post(array $post): array
+/** Search text from the query string: one line, spaces collapsed, at most 80 characters. */
+function search_query(string $key = 'q'): string
 {
-    $slots = time_slots();
-    $scopes = $post['scope'] ?? [];
-    $qtys = $post['qty'] ?? [];
-    $percents = $post['percent'] ?? [];
-    $remarks = $post['remarks'] ?? [];
+    $v = $_GET[$key] ?? '';
+    return is_scalar($v) ? mb_substr(clean_line((string) $v), 0, 80) : '';
+}
+
+/** Escape LIKE wildcards so typed % and _ are matched literally. */
+function like_escape(string $value): string
+{
+    return addcslashes($value, '\\%_');
+}
+
+/**
+ * WHERE fragment for a people search. Every word must appear in the name, username, or position
+ * (so "juan cruz" finds "Juan Dela Cruz"), and a badge number like "1620" or "wisc 1620" also
+ * matches that exact employee ID. Matching ignores case and accents ("pena" finds "Peña").
+ *
+ * @return array{0:string,1:list<string>} SQL (empty when there is no search) and its parameters
+ */
+function people_search_sql(string $q, string $alias = 'u'): array
+{
+    $words = array_slice(array_values(array_filter(preg_split('/\s+/u', $q) ?: [], static fn($w) => $w !== '')), 0, 6);
+    if (!$words) {
+        return ['', []];
+    }
+    $parts = [];
+    $params = [];
+    foreach ($words as $w) {
+        $like = '%' . like_escape($w) . '%';
+        $parts[] = "($alias.name LIKE ? OR $alias.username LIKE ? OR $alias.position LIKE ?)";
+        array_push($params, $like, $like, $like);
+    }
+    $sql = '(' . implode(' AND ', $parts) . ')';
+    $badge = normalize_staff_username(preg_replace('/^wisc[\s-]*/i', '', $q) ?? '');
+    if ($badge !== null) {
+        $sql = "($sql OR $alias.username = ?)";
+        $params[] = $badge;
+    }
+    return [$sql, $params];
+}
+
+/** A department id from the query string, or 0 when missing or not a real department. */
+function department_filter(string $key = 'department_id'): int
+{
+    $id = (int) (is_scalar($_GET[$key] ?? null) ? $_GET[$key] : 0);
+    if ($id <= 0) {
+        return 0;
+    }
+    $stmt = db()->prepare('SELECT 1 FROM departments WHERE id = ? LIMIT 1');
+    $stmt->execute([$id]);
+    return $stmt->fetchColumn() ? $id : 0;
+}
+
+/**
+ * URL for $path with the current filters, minus the ones listed in $drop (page always resets).
+ * A drop entry like "status=all" replaces the value instead of removing it.
+ */
+function filter_url(string $path, array $filters, array $drop = []): string
+{
+    $set = [];
+    $remove = ['page'];
+    foreach ($drop as $d) {
+        if (str_contains($d, '=')) {
+            [$k, $v] = explode('=', $d, 2);
+            $set[$k] = $v;
+        } else {
+            $remove[] = $d;
+        }
+    }
+    $keep = array_filter(
+        array_merge(array_diff_key($filters, array_flip($remove)), $set),
+        static fn($v) => $v !== null && $v !== '' && $v !== 0 && $v !== '0'
+    );
+    return base_url($path . ($keep ? '?' . http_build_query($keep) : ''));
+}
+
+/** A posted single value as a trimmed string; arrays and other non-scalars become blank. */
+function posted_text(array $post, string $key): string
+{
+    $v = $post[$key] ?? '';
+    return is_scalar($v) ? trim((string) $v) : '';
+}
+
+/** Single-line text with runs of spaces, tabs, or newlines collapsed to one space. */
+function clean_line(string $value): string
+{
+    return trim((string) preg_replace('/\s+/u', ' ', $value));
+}
+
+/** True for a real calendar date in Y-m-d form (rejects 2026-13-45, 2026-02-30). */
+function valid_ymd(string $date): bool
+{
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m)) {
+        return false;
+    }
+    return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+}
+
+/** Error for a person's full name, or null when it looks valid. */
+function person_name_error(string $name): ?string
+{
+    if ($name === '') {
+        return 'Full name is required.';
+    }
+    if (mb_strlen($name) < 2 || mb_strlen($name) > 120) {
+        return 'Full name must be 2 to 120 characters.';
+    }
+    if (!preg_match("/^\\p{L}[\\p{L}\\p{M} .,'\\-]*$/u", $name)) {
+        return 'Full name can only contain letters, spaces, periods, commas, apostrophes, and hyphens.';
+    }
+    return null;
+}
+
+/** How far back HR may set a DASW start date; older dates belong in the hire date. */
+const DASW_START_BACKDATE_DAYS = 30;
+
+/** users.hired_on: the company hire date, kept for records only (attendance starts at joined_on). */
+function ensure_user_hired_column(): bool
+{
+    static $ok = null;
+    if ($ok !== null) {
+        return $ok;
+    }
+    try {
+        if (!db()->query("SHOW COLUMNS FROM users LIKE 'hired_on'")->fetch()) {
+            db()->exec('ALTER TABLE users ADD COLUMN hired_on DATE NULL AFTER joined_on');
+        }
+        $ok = true;
+    } catch (Throwable $e) {
+        $ok = false;
+    }
+    return $ok;
+}
+
+/**
+ * Validate HR-entered staff fields (name, department, position, hire date, DASW start date).
+ * $currentJoinedOn is the saved start date when editing; keeping it unchanged is always allowed.
+ *
+ * @return array{0: array{name:string,department_id:int,position:string,joined_on:string,hired_on:?string}, 1: ?string}
+ */
+function validate_staff_input(array $post, ?string $currentJoinedOn = null): array
+{
+    $hired = posted_text($post, 'hired_on');
+    $clean = [
+        'name' => clean_line(posted_text($post, 'name')),
+        'department_id' => (int) posted_text($post, 'department_id'),
+        'position' => clean_line(posted_text($post, 'position')),
+        'joined_on' => posted_text($post, 'joined_on'),
+        'hired_on' => $hired === '' ? null : $hired,
+    ];
+    $error = person_name_error($clean['name']);
+    if ($error === null) {
+        $dept = db()->prepare('SELECT 1 FROM departments WHERE id = ? LIMIT 1');
+        $dept->execute([$clean['department_id']]);
+        if ($clean['department_id'] <= 0 || !$dept->fetchColumn()) {
+            $error = 'Choose a department. Create one under Departments first if needed.';
+        }
+    }
+    if ($error === null && ($clean['position'] === '' || mb_strlen($clean['position']) > 80)) {
+        $error = $clean['position'] === '' ? 'Position is required (it prints on the QF forms).' : 'Position must be 80 characters or fewer.';
+    }
+    if ($error === null && $clean['hired_on'] !== null) {
+        if (!valid_ymd($clean['hired_on'])) {
+            $error = 'Enter a valid hire date, or leave it blank.';
+        } elseif ($clean['hired_on'] < '1970-01-01' || $clean['hired_on'] > today_date()) {
+            $error = 'Hire date must be between 1970-01-01 and today.';
+        }
+    }
+    if ($error === null) {
+        $latest = now_dt()->modify('+90 days')->format('Y-m-d');
+        $earliest = now_dt()->modify('-' . DASW_START_BACKDATE_DAYS . ' days')->format('Y-m-d');
+        if (!valid_ymd($clean['joined_on'])) {
+            $error = 'Enter a valid DASW start date.';
+        } elseif ($clean['joined_on'] > $latest) {
+            $error = 'DASW start date cannot be later than ' . $latest . '.';
+        } elseif ($clean['joined_on'] < $earliest && $clean['joined_on'] !== $currentJoinedOn) {
+            $error = 'DASW start date cannot be earlier than ' . $earliest
+                . '. It is the day the employee starts using DASW (attendance counts from then). '
+                . 'Put an older hiring date such as 2024 or 2025 in Hire date instead.';
+        }
+    }
+    return [$clean, $error];
+}
+
+/**
+ * Remove automatic Absents (no Advance, not set by HR) that fall on days that are no longer
+ * working days — after a holiday is added or a weekend day is turned off.
+ */
+function cleanup_auto_absent_on_days_off(int $days = 120): int
+{
+    holiday_dates(true);
+    get_settings(true);
+    $from = now_dt()->modify('-' . $days . ' days')->format('Y-m-d');
+    $stmt = db()->prepare(
+        "SELECT DISTINCT attendance_date FROM attendance
+         WHERE status = 'absent' AND marked_by IS NULL AND report_id IS NULL AND attendance_date >= ?"
+    );
+    $stmt->execute([$from]);
+    $removed = 0;
+    $del = db()->prepare("DELETE FROM attendance WHERE attendance_date = ? AND status = 'absent' AND marked_by IS NULL AND report_id IS NULL");
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $date) {
+        if (!is_working_day((string) $date)) {
+            $del->execute([$date]);
+            $removed += $del->rowCount();
+        }
+    }
+    return $removed;
+}
+
+/** A posted list field as trimmed strings; anything that is not a list of scalars becomes blank. */
+function posted_list(array $post, string $key): array
+{
+    $value = $post[$key] ?? [];
+    if (!is_array($value)) {
+        return [];
+    }
+    return array_map(static fn($v) => is_scalar($v) ? trim((string) $v) : '', $value);
+}
+
+/** Rows for the given time slots from posted scope/qty/percent/remarks lists. */
+function report_rows_from_post(array $post, array $slots): array
+{
+    $scopes = posted_list($post, 'scope');
+    $qtys = posted_list($post, 'qty');
+    $percents = posted_list($post, 'percent');
+    $remarks = posted_list($post, 'remarks');
 
     $rows = [];
-    foreach ($slots as $i => $slot) {
+    foreach (array_values($slots) as $i => $slot) {
         $rows[] = [
             'time_slot' => $slot,
-            'scope_of_work' => trim((string) ($scopes[$i] ?? '')),
-            'qty' => trim((string) ($qtys[$i] ?? '')),
-            'percent' => trim((string) ($percents[$i] ?? '')),
-            'remarks' => trim((string) ($remarks[$i] ?? '')),
+            'scope_of_work' => $scopes[$i] ?? '',
+            'qty' => $qtys[$i] ?? '',
+            'percent' => $percents[$i] ?? '',
+            'remarks' => $remarks[$i] ?? '',
             'sort_order' => $i,
         ];
+    }
+    return $rows;
+}
+
+/**
+ * Reports of one type for many users on one date, with their rows — two queries instead of two per user.
+ *
+ * @param list<int> $userIds
+ * @return array<int,array> user_id => report (with 'rows')
+ */
+function fetch_reports_for_users(array $userIds, string $date, string $type): array
+{
+    $userIds = array_values(array_unique(array_map('intval', $userIds)));
+    if (!$userIds) {
+        return [];
+    }
+    $ph = implode(',', array_fill(0, count($userIds), '?'));
+    $stmt = db()->prepare("SELECT * FROM reports WHERE report_date = ? AND type = ? AND user_id IN ($ph)");
+    $stmt->execute(array_merge([$date, $type], $userIds));
+    $reports = [];
+    $byId = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $r['rows'] = [];
+        $reports[(int) $r['user_id']] = $r;
+        $byId[(int) $r['id']] = (int) $r['user_id'];
+    }
+    if ($byId) {
+        $ph = implode(',', array_fill(0, count($byId), '?'));
+        $rows = db()->prepare("SELECT * FROM report_rows WHERE report_id IN ($ph) ORDER BY report_id, sort_order, id");
+        $rows->execute(array_keys($byId));
+        foreach ($rows->fetchAll() as $row) {
+            $reports[$byId[(int) $row['report_id']]]['rows'][] = $row;
+        }
+    }
+    return $reports;
+}
+
+function rows_from_post(array $post): array
+{
+    return report_rows_from_post($post, time_slots());
+}
+
+/** Percent as a number, or null unless it is 0–100 (accepts "85", "85.5", "85%"). */
+function parse_percent(string $value): ?float
+{
+    $v = trim(rtrim(trim($value), '%'));
+    if (!preg_match('/^\d{1,3}(\.\d{1,2})?$/', $v)) {
+        return null;
+    }
+    $n = (float) $v;
+    return $n <= 100 ? $n : null;
+}
+
+/** Per-row checks shared by the QF forms: no orphan fields, length limits, and a valid %. */
+function validate_row_fields(array $row): ?string
+{
+    $slot = (string) $row['time_slot'];
+    $scope = (string) $row['scope_of_work'];
+    $qty = (string) $row['qty'];
+    $percent = (string) $row['percent'];
+    $remarks = (string) $row['remarks'];
+
+    if ($scope === '' && ($qty !== '' || $percent !== '' || $remarks !== '')) {
+        return 'Add the scope of work for ' . $slot . ', or clear that row.';
+    }
+    if (mb_strlen($scope) > 1000) {
+        return 'Scope of work for ' . $slot . ' is too long (1000 characters max).';
+    }
+    if (mb_strlen($qty) > 40) {
+        return 'QTY for ' . $slot . ' is too long (40 characters max).';
+    }
+    if ($percent !== '' && parse_percent($percent) === null) {
+        return 'Enter % for ' . $slot . ' as a number from 0 to 100.';
+    }
+    if (mb_strlen($remarks) > 1000) {
+        return 'Remarks for ' . $slot . ' are too long (1000 characters max).';
+    }
+    return null;
+}
+
+/**
+ * Make copied rows pass the current row checks: drop invalid %, trim over-long text,
+ * and clear qty/%/remarks on rows with no scope of work.
+ */
+function sanitize_copied_rows(array $rows): array
+{
+    foreach ($rows as $i => $row) {
+        $scope = mb_substr(trim((string) ($row['scope_of_work'] ?? '')), 0, 1000);
+        $percent = trim((string) ($row['percent'] ?? ''));
+        $rows[$i]['scope_of_work'] = $scope;
+        $rows[$i]['qty'] = $scope === '' ? '' : mb_substr(trim((string) ($row['qty'] ?? '')), 0, 40);
+        $rows[$i]['percent'] = $scope === '' || ($percent !== '' && parse_percent($percent) === null) ? '' : $percent;
+        $rows[$i]['remarks'] = $scope === '' ? '' : mb_substr(trim((string) ($row['remarks'] ?? '')), 0, 1000);
     }
     return $rows;
 }
@@ -620,6 +1001,10 @@ function validate_report_rows(array $rows): ?string
 {
     $filled = 0;
     foreach ($rows as $row) {
+        $error = validate_row_fields($row);
+        if ($error !== null) {
+            return $error;
+        }
         if ($row['scope_of_work'] !== '') {
             $filled++;
         }
@@ -671,6 +1056,76 @@ function save_report(int $userId, string $date, string $type, array $rows, DateT
         $pdo->rollBack();
         throw $e;
     }
+}
+
+/** Saved-but-not-submitted report rows, so staff can write during the day and submit later. */
+function ensure_report_drafts_table(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    db()->exec(
+        "CREATE TABLE IF NOT EXISTS report_drafts (
+            user_id INT UNSIGNED NOT NULL,
+            report_date DATE NOT NULL,
+            type VARCHAR(10) NOT NULL,
+            rows_json MEDIUMTEXT NOT NULL,
+            updated_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, report_date, type),
+            CONSTRAINT fk_report_drafts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+}
+
+/** Keep everything the employee typed, only capped to the column limits. */
+function draft_rows(array $rows): array
+{
+    $bySlot = [];
+    foreach ($rows as $row) {
+        $bySlot[(string) ($row['time_slot'] ?? '')] = $row;
+    }
+    $out = empty_rows();
+    foreach ($out as $i => $row) {
+        $src = $bySlot[$row['time_slot']] ?? [];
+        $out[$i]['scope_of_work'] = mb_substr(trim((string) ($src['scope_of_work'] ?? '')), 0, 1000);
+        $out[$i]['qty'] = mb_substr(trim((string) ($src['qty'] ?? '')), 0, 40);
+        $out[$i]['percent'] = mb_substr(trim((string) ($src['percent'] ?? '')), 0, 7);
+        $out[$i]['remarks'] = mb_substr(trim((string) ($src['remarks'] ?? '')), 0, 1000);
+    }
+    return $out;
+}
+
+/** @return array{rows:list<array<string,mixed>>,updated_at:string}|null */
+function fetch_report_draft(int $userId, string $date, string $type): ?array
+{
+    ensure_report_drafts_table();
+    $stmt = db()->prepare('SELECT rows_json, updated_at FROM report_drafts WHERE user_id = ? AND report_date = ? AND type = ?');
+    $stmt->execute([$userId, $date, $type]);
+    $draft = $stmt->fetch();
+    if (!$draft) {
+        return null;
+    }
+    $rows = json_decode((string) $draft['rows_json'], true);
+    return ['rows' => draft_rows(is_array($rows) ? $rows : []), 'updated_at' => (string) $draft['updated_at']];
+}
+
+function save_report_draft(int $userId, string $date, string $type, array $rows): void
+{
+    ensure_report_drafts_table();
+    $json = json_encode(draft_rows($rows), JSON_UNESCAPED_UNICODE);
+    db()->prepare(
+        'INSERT INTO report_drafts (user_id, report_date, type, rows_json, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE rows_json = VALUES(rows_json), updated_at = VALUES(updated_at)'
+    )->execute([$userId, $date, $type, $json, now_dt()->format('Y-m-d H:i:s')]);
+}
+
+function delete_report_draft(int $userId, string $date, string $type): void
+{
+    ensure_report_drafts_table();
+    db()->prepare('DELETE FROM report_drafts WHERE user_id = ? AND report_date = ? AND type = ?')
+        ->execute([$userId, $date, $type]);
 }
 
 function mark_present(int $userId, string $date, ?int $reportId, DateTimeImmutable $at, ?string $note = null): void
@@ -748,17 +1203,21 @@ function is_working_day(string $date): bool
         return false;
     }
 
-    try {
-        $stmt = db()->prepare('SELECT 1 FROM holidays WHERE holiday_date = ? LIMIT 1');
-        $stmt->execute([$date]);
-        if ($stmt->fetchColumn()) {
-            return false;
-        }
-    } catch (Throwable $e) {
-        // holidays table may not exist until migration
-    }
+    return !isset(holiday_dates()[$date]);
+}
 
-    return true;
+/** All holiday dates as a set, read once per request (pass $refresh after adding or removing one). */
+function holiday_dates(bool $refresh = false): array
+{
+    static $cache = null;
+    if ($cache === null || $refresh) {
+        try {
+            $cache = array_fill_keys(db()->query('SELECT holiday_date FROM holidays')->fetchAll(PDO::FETCH_COLUMN), true);
+        } catch (Throwable $e) {
+            $cache = [];
+        }
+    }
+    return $cache;
 }
 
 /** @return list<string> Y-m-d working days inclusive */
@@ -855,6 +1314,51 @@ function ensure_absent_for_date(string $date): void
     }
 }
 
+/**
+ * Record Absent for every past working day (after the deadline) that has no attendance row,
+ * so days nobody opened the app still count. Runs at most once per request, and again only
+ * when the day or the active staff list changes.
+ */
+function ensure_absent_backfill(int $maxDays = 120): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $row = db()->query(
+            "SELECT MIN(COALESCE(joined_on, DATE(created_at))) AS earliest,
+                    COUNT(*) AS c,
+                    COALESCE(SUM(id * 31 + TO_DAYS(COALESCE(joined_on, DATE(created_at)))), 0) AS sig
+             FROM users WHERE role = 'staff' AND active = 1"
+        )->fetch();
+    } catch (Throwable $e) {
+        return;
+    }
+    if (!$row || empty($row['earliest'])) {
+        return;
+    }
+
+    $today = today_date();
+    $past = !is_before_deadline($today, (string) get_settings()['advance_deadline']);
+    $signature = $today . '|' . ($past ? '1' : '0') . '|' . $row['c'] . '|' . $row['sig'];
+    if (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['absent_backfill_sig'] ?? '') === $signature) {
+        return;
+    }
+
+    $floor = now_dt()->modify('-' . $maxDays . ' days')->format('Y-m-d');
+    $from = max((string) $row['earliest'], $floor);
+    foreach (working_dates_between($from, $today) as $day) {
+        ensure_absent_for_date($day);
+    }
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $_SESSION['absent_backfill_sig'] = $signature;
+    }
+}
+
 function user_joined_on(array $user): string
 {
     if (!empty($user['joined_on'])) {
@@ -876,26 +1380,145 @@ function user_joined_on(array $user): string
     return today_date();
 }
 
-/** First calendar day on the job: no auto-absent; can still submit after deadlines until midnight. */
+/** Last moment to file an afternoon (half-day) Advance after missing the morning cut-off. */
+function afternoon_advance_cutoff(): string
+{
+    return '13:00:00';
+}
+
+/** The 1:00–5:00 PM slots an afternoon Advance covers. */
+function afternoon_slots(): array
+{
+    return array_slice(time_slots(), 4);
+}
+
+/** True when today's Advance $reportId was filed as an afternoon half-day. */
+function is_afternoon_advance(int $userId, string $date, int $reportId): bool
+{
+    $stmt = db()->prepare("SELECT 1 FROM attendance WHERE user_id = ? AND attendance_date = ? AND status = 'half_day' AND report_id = ? LIMIT 1");
+    $stmt->execute([$userId, $date, $reportId]);
+    return (bool) $stmt->fetchColumn();
+}
+
+/**
+ * Which Advance window is open for this user on $date:
+ * 'full' (12:00 AM to the cut-off), 'afternoon' (cut-off to 1:00 PM, recorded as Half-day), or 'closed'.
+ */
+function advance_window(array $user, string $date, ?array $settings = null): string
+{
+    static $memo = [];
+    $key = (int) $user['id'] . '|' . $date;
+    return $memo[$key] ??= advance_window_uncached($user, $date, $settings ?? get_settings());
+}
+
+function advance_window_uncached(array $user, string $date, array $settings): string
+{
+    if (is_submission_open($user, $date, (string) $settings['advance_deadline'])) {
+        return 'full';
+    }
+    if ($date !== today_date() || !is_before_deadline($date, afternoon_advance_cutoff())) {
+        return 'closed';
+    }
+    $userId = (int) $user['id'];
+    $report = fetch_report($userId, $date, 'advance');
+    if ($report) {
+        return is_afternoon_advance($userId, $date, (int) $report['id']) ? 'afternoon' : 'closed';
+    }
+    if (advance_exemption($user, $date) !== null) {
+        return 'closed';
+    }
+    $stmt = db()->prepare("SELECT marked_by FROM attendance WHERE user_id = ? AND attendance_date = ? AND status = 'absent' LIMIT 1");
+    $stmt->execute([$userId, $date]);
+    $hrAbsent = $stmt->fetch();
+    return ($hrAbsent && $hrAbsent['marked_by'] !== null) ? 'closed' : 'afternoon';
+}
+
+/** Afternoon Advance accepted: the day becomes a Half-day linked to that Advance. */
+function mark_half_day(int $userId, string $date, int $reportId, DateTimeImmutable $at): void
+{
+    db()->prepare(
+        "INSERT INTO attendance (user_id, attendance_date, status, report_id, marked_by, note, marked_at)
+         VALUES (?, ?, 'half_day', ?, NULL, ?, ?)
+         ON DUPLICATE KEY UPDATE status = 'half_day', report_id = VALUES(report_id), marked_by = NULL,
+           note = VALUES(note), marked_at = VALUES(marked_at)"
+    )->execute([$userId, $date, $reportId, 'Afternoon Advance (missed the morning cut-off)', $at->format('Y-m-d H:i:s')]);
+}
+
+/**
+ * Why this user's Advance is not required on $date, or null when it is.
+ * One of: day_off, not_started, first_day, leave, sick, half_day, present (marked by HR).
+ */
+function advance_exemption(array $user, string $date): ?string
+{
+    static $memo = [];
+    $key = (int) $user['id'] . '|' . $date;
+    if (!array_key_exists($key, $memo)) {
+        $memo[$key] = advance_exemption_uncached($user, $date);
+    }
+    return $memo[$key];
+}
+
+function advance_exemption_uncached(array $user, string $date): ?string
+{
+    if (!is_working_day($date)) {
+        return 'day_off';
+    }
+    $joined = user_joined_on($user);
+    if ($joined > $date) {
+        return 'not_started';
+    }
+    if ($joined === $date) {
+        return 'first_day';
+    }
+    $stmt = db()->prepare('SELECT status, report_id FROM attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1');
+    $stmt->execute([(int) $user['id'], $date]);
+    $row = $stmt->fetch();
+    if ($row && in_array($row['status'], ['leave', 'sick', 'half_day'], true)) {
+        return (string) $row['status'];
+    }
+    if ($row && $row['status'] === 'present' && $row['report_id'] === null) {
+        return 'present';
+    }
+    return null;
+}
+
+/** @return array{pill:string,text:string} Short pill label and a sentence for an advance_exemption() reason. */
+function advance_exemption_copy(string $reason, array $user): array
+{
+    $start = date('M j, Y', strtotime(user_joined_on($user)));
+    return match ($reason) {
+        'day_off' => ['pill' => 'Not needed (day off)', 'text' => 'Today is a day off, so no Advance is needed.'],
+        'not_started' => ['pill' => 'Not needed yet', 'text' => 'Your start date is ' . $start . '. Attendance and Advance start that day.'],
+        'first_day' => ['pill' => 'Not needed (first day)', 'text' => 'It is your first day, so you are not marked Absent today.'],
+        'leave' => ['pill' => 'Not needed (on leave)', 'text' => 'HR marked you on leave today, so no Advance is needed.'],
+        'sick' => ['pill' => 'Not needed (sick)', 'text' => 'HR marked you sick today, so no Advance is needed.'],
+        'half_day' => ['pill' => 'Not needed (half-day)', 'text' => 'HR recorded today as a half-day, so no Advance is needed.'],
+        'present' => ['pill' => 'Not needed (marked Present)', 'text' => 'HR marked you Present today.'],
+        default => ['pill' => 'Not needed', 'text' => 'No Advance is needed today.'],
+    };
+}
+
+/** First calendar day on the job: not auto-marked Absent. Advance still closes at 8:00 AM. */
 function has_join_day_grace(array $user, string $date): bool
 {
     return user_joined_on($user) === $date;
 }
 
+/** Advance is open only from 12:00 AM to the deadline (default 8:00 AM) on that same day. */
 function is_submission_open(array $user, string $date, string $deadlineTime): bool
 {
-    if (is_before_deadline($date, $deadlineTime)) {
-        return true;
-    }
-    if (!has_join_day_grace($user, $date)) {
-        return false;
-    }
+    unset($user);
     $tz = new DateTimeZone(app_timezone());
-    $end = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $date . ' 23:59:59', $tz);
-    if (!$end) {
+    $now = now_dt();
+    if ($date !== $now->format('Y-m-d')) {
         return false;
     }
-    return now_dt() <= $end;
+    $opens = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $date . ' 00:00:00', $tz);
+    $deadline = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $date . ' ' . clock_hms($deadlineTime), $tz);
+    if (!$opens || !$deadline) {
+        return false;
+    }
+    return $now >= $opens && $now <= $deadline;
 }
 
 function fetch_late_request(int $userId, string $date): ?array
@@ -921,6 +1544,496 @@ function is_before_deadline(string $date, string $deadlineTime): bool
         return false;
     }
     return $now <= $deadline;
+}
+
+/** "08:00:00" or "17:30" → "8:00 AM" / "5:30 PM" for display. */
+function format_clock(string $time): string
+{
+    $dt = DateTimeImmutable::createFromFormat('H:i:s', clock_hms($time));
+    return $dt ? $dt->format('g:i A') : $time;
+}
+
+/** The Advance cut-off from settings, formatted for display (e.g. "8:00 AM"). */
+function advance_deadline_label(?array $settings = null): string
+{
+    $settings = $settings ?? get_settings();
+    return format_clock((string) ($settings['advance_deadline'] ?? '08:00:00'));
+}
+
+function clock_hms(string $time): string
+{
+    $time = trim($time);
+    if (preg_match('/^\d{2}:\d{2}$/', $time)) {
+        return $time . ':00';
+    }
+    if (preg_match('/^\d{2}:\d{2}:\d{2}$/', $time)) {
+        return $time;
+    }
+    return '17:00:00';
+}
+
+/** Daily Accomplishment Report submit window (24-hour "HH:MM"); drafts can be saved earlier in the day. */
+const DAR_OPENS = '17:00';
+const DAR_CLOSES = '17:30';
+
+/** "5:00 PM" */
+function dar_opens_label(): string
+{
+    return format_clock(DAR_OPENS);
+}
+
+/** "5:30 PM" */
+function dar_closes_label(): string
+{
+    return format_clock(DAR_CLOSES);
+}
+
+/**
+ * Daily Accomplishment Report can be submitted only from DAR_OPENS to DAR_CLOSES the same day.
+ * After DAR_CLOSES the employee can no longer submit it.
+ *
+ * @return array{date:string,open:bool,status:string,opens:string,closes:string}
+ */
+function accomplishment_context(?array $settings = null): array
+{
+    $settings = $settings ?? get_settings();
+    $tz = new DateTimeZone(app_timezone());
+    $now = now_dt();
+    $today = $now->format('Y-m-d');
+    $opens = DAR_OPENS;
+    $closes = DAR_CLOSES;
+    $eveningOpen = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $today . ' ' . $opens . ':00', $tz);
+    $eveningClose = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $today . ' ' . $closes . ':00', $tz);
+
+    if (is_working_day($today) && $eveningOpen && $eveningClose && $now >= $eveningOpen && $now <= $eveningClose) {
+        return [
+            'date' => $today,
+            'open' => true,
+            'status' => 'open_today',
+            'opens' => $opens,
+            'closes' => $closes,
+        ];
+    }
+    if (is_working_day($today) && $eveningOpen && $now < $eveningOpen) {
+        return [
+            'date' => $today,
+            'open' => false,
+            'status' => 'before_open',
+            'opens' => $opens,
+            'closes' => $closes,
+        ];
+    }
+    if (is_working_day($today)) {
+        return [
+            'date' => $today,
+            'open' => false,
+            'status' => 'after_close',
+            'opens' => $opens,
+            'closes' => $closes,
+        ];
+    }
+
+    return [
+        'date' => $today,
+        'open' => false,
+        'status' => 'closed',
+        'opens' => $opens,
+        'closes' => $closes,
+    ];
+}
+
+/** Overtime hours (24-hour clock): work runs from the start hour to the end hour. */
+const OVERTIME_START_HOUR = 18;
+const OVERTIME_END_HOUR = 22;
+
+/** "6:00 PM – 10:00 PM" */
+function overtime_window_label(): string
+{
+    return format_clock(sprintf('%02d:00', OVERTIME_START_HOUR)) . ' – ' . format_clock(sprintf('%02d:00', OVERTIME_END_HOUR));
+}
+
+/** Evening slots on the Scope of Work / Overtime Accomplishment Report, e.g. "6:00pm - 7:00pm". */
+function overtime_slots(): array
+{
+    $label = static fn(int $h): string => ($h > 12 ? $h - 12 : $h) . ':00' . ($h >= 12 ? 'pm' : 'am');
+    $slots = [];
+    for ($h = OVERTIME_START_HOUR; $h < OVERTIME_END_HOUR; $h++) {
+        $slots[] = $label($h) . ' - ' . $label($h + 1);
+    }
+    return $slots;
+}
+
+/**
+ * Overtime report is open from the overtime start (6:00 PM) on the work date until 12:00 noon the next day.
+ *
+ * @return array{date:string,open:bool,status:string,opens:string,closes:string}
+ */
+function overtime_context(): array
+{
+    $tz = new DateTimeZone(app_timezone());
+    $now = now_dt();
+    $today = $now->format('Y-m-d');
+    $yesterday = $now->modify('-1 day')->format('Y-m-d');
+    $opens = sprintf('%02d:00', OVERTIME_START_HOUR);
+    $noon = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $today . ' 12:00:00', $tz);
+    $evening = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $today . ' ' . $opens . ':00', $tz);
+
+    if ($noon && $now <= $noon) {
+        return [
+            'date' => $yesterday,
+            'open' => true,
+            'status' => 'open_previous',
+            'opens' => $opens,
+            'closes' => '12:00',
+        ];
+    }
+    if ($evening && $now >= $evening) {
+        return [
+            'date' => $today,
+            'open' => true,
+            'status' => 'open_today',
+            'opens' => $opens,
+            'closes' => '12:00',
+        ];
+    }
+
+    return [
+        'date' => $today,
+        'open' => false,
+        'status' => 'before_open',
+        'opens' => $opens,
+        'closes' => '12:00',
+    ];
+}
+
+function ensure_overtime_tables(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    db()->exec(
+        "CREATE TABLE IF NOT EXISTS overtime_reports (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id INT UNSIGNED NOT NULL,
+            report_date DATE NOT NULL,
+            project VARCHAR(160) NOT NULL DEFAULT '',
+            time_in TIME NULL,
+            time_out TIME NULL,
+            requested_by VARCHAR(120) NOT NULL DEFAULT '',
+            status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+            manager_note VARCHAR(255) NULL,
+            approved_by INT UNSIGNED NULL,
+            approved_at DATETIME NULL,
+            submitted_at DATETIME NOT NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_overtime_user_date (user_id, report_date),
+            KEY idx_ot_status_date (status, report_date),
+            CONSTRAINT fk_overtime_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            CONSTRAINT fk_overtime_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    db()->exec(
+        "CREATE TABLE IF NOT EXISTS overtime_rows (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            overtime_id INT UNSIGNED NOT NULL,
+            time_slot VARCHAR(40) NOT NULL,
+            scope_of_work TEXT NOT NULL,
+            qty VARCHAR(40) NOT NULL DEFAULT '',
+            percent VARCHAR(20) NOT NULL DEFAULT '',
+            remarks TEXT NOT NULL,
+            sort_order TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (id),
+            KEY idx_overtime_rows (overtime_id),
+            CONSTRAINT fk_overtime_rows FOREIGN KEY (overtime_id) REFERENCES overtime_reports(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+}
+
+function overtime_text_has_brackets(string $value): bool
+{
+    return (bool) preg_match('/[\[\]\(\)\{\}]/u', $value);
+}
+
+function overtime_percent_complete(string $percent): bool
+{
+    return parse_percent($percent) === 100.0;
+}
+
+/** Minutes after midnight for "HH:MM" or "HH:MM:SS", or null when not a valid clock time. */
+function clock_minutes(string $time): ?int
+{
+    if (!preg_match('/^([01]\d|2[0-3]):([0-5]\d)(:[0-5]\d)?$/', trim($time), $m)) {
+        return null;
+    }
+    return (int) $m[1] * 60 + (int) $m[2];
+}
+
+/** @param array<string,mixed> $header @param list<array<string,mixed>> $rows */
+function validate_overtime(array $header, array $rows): ?string
+{
+    $texts = [
+        (string) ($header['project'] ?? ''),
+        (string) ($header['requested_by'] ?? ''),
+    ];
+    foreach ($rows as $row) {
+        $texts[] = (string) ($row['scope_of_work'] ?? '');
+        $texts[] = (string) ($row['qty'] ?? '');
+        $texts[] = (string) ($row['percent'] ?? '');
+        $texts[] = (string) ($row['remarks'] ?? '');
+    }
+    foreach ($texts as $text) {
+        if (overtime_text_has_brackets($text)) {
+            return 'Brackets are not allowed. Remove ( ) [ ] { } from the form.';
+        }
+    }
+
+    $filled = [];
+    foreach ($rows as $row) {
+        $error = validate_row_fields($row);
+        if ($error !== null) {
+            return $error;
+        }
+        if (trim((string) ($row['scope_of_work'] ?? '')) === '') {
+            continue;
+        }
+        $filled[] = $row;
+        if (!overtime_percent_complete((string) ($row['percent'] ?? '')) && trim((string) ($row['remarks'] ?? '')) === '') {
+            return 'Write remarks for ' . $row['time_slot'] . ' because that work is not 100%.';
+        }
+    }
+    if (!$filled) {
+        return 'Enter at least one accomplished scope of work.';
+    }
+    if (mb_strlen((string) ($header['project'] ?? '')) > 160) {
+        return 'Project is too long (160 characters max).';
+    }
+    $requestedBy = trim((string) ($header['requested_by'] ?? ''));
+    if ($requestedBy === '') {
+        return 'Requested by is required.';
+    }
+    if (mb_strlen($requestedBy) > 120) {
+        return 'Requested by is too long (120 characters max).';
+    }
+    $timeIn = trim((string) ($header['time_in'] ?? ''));
+    $timeOut = trim((string) ($header['time_out'] ?? ''));
+    if ($timeIn === '' || $timeOut === '') {
+        return 'Time-in and time-out are required.';
+    }
+    $inMin = clock_minutes($timeIn);
+    $outMin = clock_minutes($timeOut);
+    if ($inMin === null || $outMin === null) {
+        return 'Enter time-in and time-out as valid times.';
+    }
+    if ($outMin <= $inMin) {
+        return 'Time-out must be later than time-in.';
+    }
+    if ($inMin < OVERTIME_START_HOUR * 60 || $outMin > OVERTIME_END_HOUR * 60) {
+        return 'Overtime time-in and time-out must be between ' . str_replace('–', 'and', overtime_window_label()) . '.';
+    }
+    foreach ($filled as $row) {
+        $slotStart = (OVERTIME_START_HOUR + (int) $row['sort_order']) * 60;
+        if ($slotStart >= $outMin || $slotStart + 60 <= $inMin) {
+            return 'You logged work for ' . $row['time_slot'] . ', but that is outside your time-in and time-out.';
+        }
+    }
+    return null;
+}
+
+function overtime_rows_from_post(array $post): array
+{
+    return report_rows_from_post($post, overtime_slots());
+}
+
+function fetch_overtime_report(int $userId, string $date): ?array
+{
+    try {
+        ensure_overtime_tables();
+        $stmt = db()->prepare(
+            'SELECT o.*, approver.name AS approved_name
+             FROM overtime_reports o
+             LEFT JOIN users approver ON approver.id = o.approved_by
+             WHERE o.user_id = ? AND o.report_date = ?
+             LIMIT 1'
+        );
+        $stmt->execute([$userId, $date]);
+        $report = $stmt->fetch();
+    } catch (Throwable $e) {
+        return null;
+    }
+    if (!$report) {
+        return null;
+    }
+    $rowsStmt = db()->prepare(
+        'SELECT * FROM overtime_rows WHERE overtime_id = ? ORDER BY sort_order ASC, id ASC'
+    );
+    $rowsStmt->execute([(int) $report['id']]);
+    $report['rows'] = $rowsStmt->fetchAll();
+    return $report;
+}
+
+function save_overtime_report(int $userId, string $date, array $header, array $rows, DateTimeImmutable $submittedAt): int
+{
+    ensure_overtime_tables();
+    $timeIn = trim((string) $header['time_in']);
+    $timeOut = trim((string) $header['time_out']);
+    if (strlen($timeIn) === 5) {
+        $timeIn .= ':00';
+    }
+    if (strlen($timeOut) === 5) {
+        $timeOut .= ':00';
+    }
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $existing = fetch_overtime_report($userId, $date);
+        if ($existing && (string) $existing['status'] === 'approved') {
+            throw new RuntimeException('This overtime report is already approved.');
+        }
+        if ($existing) {
+            $id = (int) $existing['id'];
+            $pdo->prepare(
+                'UPDATE overtime_reports
+                 SET project = ?, time_in = ?, time_out = ?, requested_by = ?, status = \'pending\',
+                     manager_note = NULL, approved_by = NULL, approved_at = NULL, submitted_at = ?
+                 WHERE id = ?'
+            )->execute([
+                (string) $header['project'],
+                $timeIn,
+                $timeOut,
+                (string) $header['requested_by'],
+                $submittedAt->format('Y-m-d H:i:s'),
+                $id,
+            ]);
+            $pdo->prepare('DELETE FROM overtime_rows WHERE overtime_id = ?')->execute([$id]);
+        } else {
+            $pdo->prepare(
+                'INSERT INTO overtime_reports
+                    (user_id, report_date, project, time_in, time_out, requested_by, status, submitted_at)
+                 VALUES (?, ?, ?, ?, ?, ?, \'pending\', ?)'
+            )->execute([
+                $userId,
+                $date,
+                (string) $header['project'],
+                $timeIn,
+                $timeOut,
+                (string) $header['requested_by'],
+                $submittedAt->format('Y-m-d H:i:s'),
+            ]);
+            $id = (int) $pdo->lastInsertId();
+        }
+
+        $ins = $pdo->prepare(
+            'INSERT INTO overtime_rows (overtime_id, time_slot, scope_of_work, qty, percent, remarks, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        );
+        foreach ($rows as $row) {
+            $ins->execute([
+                $id,
+                $row['time_slot'],
+                $row['scope_of_work'],
+                $row['qty'],
+                $row['percent'],
+                $row['remarks'],
+                $row['sort_order'],
+            ]);
+        }
+        $pdo->commit();
+        return $id;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function pending_overtime_count(): int
+{
+    try {
+        ensure_overtime_tables();
+        return (int) db()->query("SELECT COUNT(*) FROM overtime_reports WHERE status = 'pending'")->fetchColumn();
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/** @return list<array<string,mixed>> */
+/**
+ * WHERE fragment for overtime filters: q (people search), department_id, from, to (report dates).
+ *
+ * @param array{q?:string,department_id?:int,from?:string,to?:string} $filters
+ * @return array{0:string,1:list<mixed>}
+ */
+function overtime_filter_sql(array $filters): array
+{
+    $where = [];
+    $params = [];
+    [$searchSql, $searchParams] = people_search_sql((string) ($filters['q'] ?? ''));
+    if ($searchSql !== '') {
+        $where[] = $searchSql;
+        array_push($params, ...$searchParams);
+    }
+    if (!empty($filters['department_id'])) {
+        $where[] = 'u.department_id = ?';
+        $params[] = (int) $filters['department_id'];
+    }
+    if (!empty($filters['from'])) {
+        $where[] = 'o.report_date >= ?';
+        $params[] = (string) $filters['from'];
+    }
+    if (!empty($filters['to'])) {
+        $where[] = 'o.report_date <= ?';
+        $params[] = (string) $filters['to'];
+    }
+    return [$where ? implode(' AND ', $where) : '1 = 1', $params];
+}
+
+/** @return array{pending:int,approved:int,rejected:int,all:int} */
+function count_overtime_reports(array $filters = []): array
+{
+    $counts = ['pending' => 0, 'approved' => 0, 'rejected' => 0, 'all' => 0];
+    try {
+        ensure_overtime_tables();
+        [$whereSql, $params] = overtime_filter_sql($filters);
+        $stmt = db()->prepare("SELECT o.status, COUNT(*) AS c FROM overtime_reports o JOIN users u ON u.id = o.user_id WHERE $whereSql GROUP BY o.status");
+        $stmt->execute($params);
+        foreach ($stmt->fetchAll() as $r) {
+            if (isset($counts[$r['status']])) {
+                $counts[$r['status']] = (int) $r['c'];
+                $counts['all'] += (int) $r['c'];
+            }
+        }
+    } catch (Throwable $e) {
+        // table missing: all zero
+    }
+    return $counts;
+}
+
+function list_overtime_reports(string $status = 'pending', int $limit = 40, int $offset = 0, array $filters = []): array
+{
+    try {
+        ensure_overtime_tables();
+        [$whereSql, $params] = overtime_filter_sql($filters);
+        $sql = 'SELECT o.id, o.user_id, o.report_date, o.project, o.time_in, o.time_out, o.status, o.submitted_at,
+                       u.name, u.position, d.name AS department_name
+                FROM overtime_reports o
+                JOIN users u ON u.id = o.user_id
+                LEFT JOIN departments d ON d.id = u.department_id
+                WHERE ' . $whereSql;
+        if ($status !== 'all') {
+            $sql .= ' AND o.status = ?';
+            $params[] = $status;
+        }
+        $sql .= ' ORDER BY o.report_date DESC, o.submitted_at DESC LIMIT ' . max(1, $limit) . ' OFFSET ' . max(0, $offset);
+        $stmt = db()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    } catch (Throwable $e) {
+        return [];
+    }
 }
 
 function match_rows(?array $advance, ?array $actual): array
@@ -992,8 +2105,21 @@ function match_rows(?array $advance, ?array $actual): array
 
 function require_login(): array
 {
+    static $checked = null;
     if (empty($_SESSION['user'])) {
         redirect('login.php');
+    }
+
+    // Re-read the account each request so deactivation, deletion, role changes,
+    // and HR password resets take effect immediately instead of at next sign-in.
+    if ($checked === null) {
+        $checked = refresh_session_user((int) ($_SESSION['user']['id'] ?? 0));
+        if ($checked === null) {
+            unset($_SESSION['user']);
+            session_regenerate_id(true);
+            flash('error', 'Your account is no longer active. Please contact HR.');
+            redirect('login.php');
+        }
     }
 
     $user = $_SESSION['user'];
@@ -1008,11 +2134,38 @@ function require_login(): array
     return $user;
 }
 
+function is_manager(array $user): bool
+{
+    return ($user['role'] ?? '') === 'manager';
+}
+
+function is_director(array $user): bool
+{
+    return ($user['role'] ?? '') === 'director';
+}
+
+/** HR (manager) and Board of Directors can open the monitoring boards. */
+function can_monitor(array $user): bool
+{
+    return is_manager($user) || is_director($user);
+}
+
 function require_manager(): array
 {
     $user = require_login();
-    if ($user['role'] !== 'manager') {
+    if (!is_manager($user)) {
         flash('error', 'Manager access required.');
+        redirect('dashboard.php');
+    }
+    return $user;
+}
+
+/** Monitoring pages (employees, attendance, reports, overtime) — view for directors, full access for HR. */
+function require_monitor(): array
+{
+    $user = require_login();
+    if (!can_monitor($user)) {
+        flash('error', 'Monitoring access required.');
         redirect('dashboard.php');
     }
     return $user;
@@ -1029,13 +2182,17 @@ function validate_new_password(string $password, string $confirm): ?string
     if (strlen($password) < 8) {
         return 'Password must be at least 8 characters.';
     }
+    if (strlen($password) > 72) {
+        return 'Password must be 72 characters or fewer.';
+    }
     if ($password !== $confirm) {
         return 'New password and confirmation do not match.';
     }
     return null;
 }
 
-function refresh_session_user(int $userId): void
+/** Reload the signed-in account into the session; returns it, or null when it no longer exists or is inactive. */
+function refresh_session_user(int $userId): ?array
 {
     try {
         $stmt = db()->prepare(
@@ -1075,14 +2232,216 @@ function refresh_session_user(int $userId): void
             $user['position'] = '';
         }
         $_SESSION['user'] = $user;
+        return $user;
     }
+    return null;
 }
 
-/** POSITION line for the QF-HR-061 form; falls back to "Staff" when unset. */
+/** POSITION line for the QF-HR-061 form; falls back by role when unset. */
 function user_position(array $user): string
 {
     $position = trim((string) ($user['position'] ?? ''));
-    return $position !== '' ? $position : 'Staff';
+    if ($position !== '') {
+        return $position;
+    }
+    return match ($user['role'] ?? '') {
+        'director' => 'Board of Director',
+        'manager' => 'HR',
+        default => 'Staff',
+    };
+}
+
+function user_initials(string $name): string
+{
+    $parts = preg_split('/\s+/u', trim($name)) ?: [];
+    $first = $parts[0] ?? '';
+    $last = count($parts) > 1 ? $parts[count($parts) - 1] : '';
+    return mb_strtoupper(mb_substr($first, 0, 1) . mb_substr($last, 0, 1));
+}
+
+function ensure_user_photo_column(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        add_user_photo_column();
+    } catch (Throwable $e) {
+        // Leave photos disabled if the column cannot be added.
+    }
+}
+
+/** Add users.photo if missing (after position when that column exists). Throws the real error on failure. */
+function add_user_photo_column(): void
+{
+    if (db()->query("SHOW COLUMNS FROM users LIKE 'photo'")->fetch()) {
+        return;
+    }
+    $after = db()->query("SHOW COLUMNS FROM users LIKE 'position'")->fetch() ? ' AFTER position' : '';
+    db()->exec('ALTER TABLE users ADD COLUMN photo VARCHAR(120) NULL' . $after);
+}
+
+function user_photo_dir(): string
+{
+    return dirname(__DIR__) . '/uploads/photos';
+}
+
+/** Stored photo filename for a user, or null. */
+function user_photo_file(int $userId): ?string
+{
+    static $cache = [];
+    if ($userId <= 0) {
+        return null;
+    }
+    if (!array_key_exists($userId, $cache)) {
+        ensure_user_photo_column();
+        try {
+            $stmt = db()->prepare('SELECT photo FROM users WHERE id = ? LIMIT 1');
+            $stmt->execute([$userId]);
+            $cache[$userId] = ((string) ($stmt->fetchColumn() ?: '')) ?: null;
+        } catch (Throwable $e) {
+            $cache[$userId] = null;
+        }
+    }
+    return $cache[$userId];
+}
+
+function user_photo_url(int $userId, string $file): string
+{
+    return base_url('photo.php?id=' . $userId . '&v=' . substr(md5($file), 0, 8));
+}
+
+/** EXIF orientation (1–8) from raw JPEG bytes; 1 when absent. Works without the exif extension. */
+function jpeg_exif_orientation(string $data): int
+{
+    if (strncmp($data, "\xFF\xD8", 2) !== 0) {
+        return 1;
+    }
+    $len = strlen($data);
+    $pos = 2;
+    while ($pos + 4 <= $len) {
+        if ($data[$pos] !== "\xFF") {
+            return 1;
+        }
+        $marker = ord($data[$pos + 1]);
+        $size = unpack('n', substr($data, $pos + 2, 2))[1];
+        if ($marker === 0xE1 && substr($data, $pos + 4, 6) === "Exif\0\0") {
+            $tiff = $pos + 10;
+            $le = substr($data, $tiff, 2) === 'II';
+            $u16 = static fn(int $o): int => unpack($le ? 'v' : 'n', substr($data, $o, 2))[1];
+            $u32 = static fn(int $o): int => unpack($le ? 'V' : 'N', substr($data, $o, 4))[1];
+            $ifd = $tiff + $u32($tiff + 4);
+            if ($ifd + 2 > $len) {
+                return 1;
+            }
+            $count = $u16($ifd);
+            for ($i = 0; $i < $count; $i++) {
+                $entry = $ifd + 2 + $i * 12;
+                if ($entry + 12 > $len) {
+                    break;
+                }
+                if ($u16($entry) === 0x0112) {
+                    $value = $u16($entry + 8);
+                    return $value >= 1 && $value <= 8 ? $value : 1;
+                }
+            }
+            return 1;
+        }
+        if ($marker === 0xDA || $size < 2) {
+            return 1;
+        }
+        $pos += 2 + $size;
+    }
+    return 1;
+}
+
+/**
+ * Validate an uploaded image, crop it square, resize to 400px, and store it as JPEG.
+ *
+ * @return string|null Error message, or null on success.
+ */
+function save_user_photo(int $userId, array $upload): ?string
+{
+    $err = (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err === UPLOAD_ERR_NO_FILE) {
+        return 'Choose a photo to upload.';
+    }
+    if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int) ($upload['size'] ?? 0) > 5 * 1024 * 1024) {
+        return 'The photo is too large. Use an image up to 5 MB.';
+    }
+    $tmp = (string) ($upload['tmp_name'] ?? '');
+    if ($err !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) {
+        return 'The upload did not finish. Please try again.';
+    }
+    $mime = (string) (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+        return 'Use a JPG, PNG, or WebP image.';
+    }
+    $info = @getimagesize($tmp);
+    if (!$info || $info[0] < 64 || $info[1] < 64) {
+        return 'The photo is too small. Use an image at least 64 × 64 pixels.';
+    }
+    if ($info[0] * $info[1] > 30000000) {
+        return 'The photo is too large. Use an image under 30 megapixels.';
+    }
+
+    $data = (string) file_get_contents($tmp);
+    $src = @imagecreatefromstring($data);
+    if (!$src) {
+        return 'This image could not be read. Try a different photo.';
+    }
+    if ($mime === 'image/jpeg') {
+        $rotated = match (jpeg_exif_orientation($data)) {
+            3 => imagerotate($src, 180, 0),
+            6 => imagerotate($src, -90, 0),
+            8 => imagerotate($src, 90, 0),
+            default => null,
+        };
+        if ($rotated) {
+            imagedestroy($src);
+            $src = $rotated;
+        }
+    }
+
+    $w = imagesx($src);
+    $h = imagesy($src);
+    $side = min($w, $h);
+    $target = min(400, $side);
+    $dst = imagecreatetruecolor($target, $target);
+    imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+    imagecopyresampled($dst, $src, 0, 0, (int) (($w - $side) / 2), (int) (($h - $side) / 2), $target, $target, $side, $side);
+    imagedestroy($src);
+
+    $dir = user_photo_dir();
+    if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        imagedestroy($dst);
+        return 'Photo storage is not available. Contact the administrator.';
+    }
+    $file = 'u' . $userId . '_' . bin2hex(random_bytes(6)) . '.jpg';
+    $ok = imagejpeg($dst, $dir . '/' . $file, 85);
+    imagedestroy($dst);
+    if (!$ok) {
+        return 'The photo could not be saved. Please try again.';
+    }
+
+    ensure_user_photo_column();
+    $old = user_photo_file($userId);
+    db()->prepare('UPDATE users SET photo = ? WHERE id = ?')->execute([$file, $userId]);
+    if ($old !== null && $old !== $file) {
+        @unlink($dir . '/' . basename($old));
+    }
+    return null;
+}
+
+function delete_user_photo(int $userId): void
+{
+    $old = user_photo_file($userId);
+    db()->prepare('UPDATE users SET photo = NULL WHERE id = ?')->execute([$userId]);
+    if ($old !== null) {
+        @unlink(user_photo_dir() . '/' . basename($old));
+    }
 }
 
 /**
@@ -1168,15 +2527,9 @@ function staff_weekly_summary(int $userId, string $to): array
     $toDt = DateTimeImmutable::createFromFormat('Y-m-d', $to, $tz);
     $week = [];
     if ($toDt) {
-        for ($i = 0; $i < 5; $i++) {
-            $ymd = $toDt->format('Y-m-d');
-            if (is_working_day($ymd)) {
-                $week[] = $ymd;
-            }
-            $toDt = $toDt->modify('-1 day');
-        }
+        $monday = $toDt->modify('-' . ((int) $toDt->format('N') - 1) . ' days')->format('Y-m-d');
+        $week = working_dates_between($monday, $to);
     }
-    $week = array_reverse($week);
 
     $att = [];
     try {
@@ -1217,7 +2570,10 @@ function staff_weekly_summary(int $userId, string $to): array
         }
         if ($state === 'present') {
             $counts['present']++;
-        } elseif (in_array($state, ['leave', 'sick', 'half_day'], true)) {
+        } elseif ($state === 'half_day') {
+            $counts['present'] += 0.5;
+            $counts['missed'] += 0.5;
+        } elseif (in_array($state, ['leave', 'sick'], true)) {
             $counts['excused']++;
         } elseif ($state === 'absent' || $state === 'closed') {
             $counts['missed']++;
@@ -1246,68 +2602,56 @@ function staff_weekly_summary(int $userId, string $to): array
  */
 function manager_daily_digest(string $date): array
 {
-    $att = ['present' => 0, 'absent' => 0, 'leave' => 0, 'sick' => 0, 'half_day' => 0];
+    $totals = static function (string $from, string $to): array {
+        $stmt = db()->prepare(
+            "SELECT
+                COALESCE(SUM(CASE WHEN a.status = 'present' THEN 1 WHEN a.status = 'half_day' THEN 0.5 ELSE 0 END), 0) AS present,
+                COALESCE(SUM(CASE WHEN a.status = 'absent' THEN 1 WHEN a.status = 'half_day' THEN 0.5 ELSE 0 END), 0) AS absent,
+                COALESCE(SUM(CASE WHEN a.status IN ('leave', 'sick') THEN 1 ELSE 0 END), 0) AS excused
+             FROM attendance a
+             JOIN users u ON u.id = a.user_id AND u.role = 'staff' AND u.active = 1
+             WHERE a.attendance_date BETWEEN ? AND ?"
+        );
+        $stmt->execute([$from, $to]);
+        $row = $stmt->fetch() ?: [];
+        return [(float) ($row['present'] ?? 0), (float) ($row['absent'] ?? 0), (int) ($row['excused'] ?? 0)];
+    };
+
+    $day = [0.0, 0.0, 0];
+    $month = ['present' => 0.0, 'absent' => 0.0, 'excused' => 0, 'totalDays' => 0.0];
+    $notIn = 0;
     try {
-        $stmt = db()->prepare('SELECT status, COUNT(*) AS c FROM attendance WHERE attendance_date = ? GROUP BY status');
-        $stmt->execute([$date]);
-        foreach ($stmt->fetchAll() as $row) {
-            if (isset($att[$row['status']])) {
-                $att[$row['status']] = (int) $row['c'];
-            }
+        $day = $totals($date, $date);
+        [$p, $a, $x] = $totals(substr($date, 0, 8) . '01', $date);
+        $month = ['present' => $p, 'absent' => $a, 'excused' => $x, 'totalDays' => $p + $a + $x];
+        if (is_working_day($date)) {
+            $stmt = db()->prepare(
+                "SELECT COUNT(*) FROM users u
+                 WHERE u.role = 'staff' AND u.active = 1 AND COALESCE(u.joined_on, DATE(u.created_at)) <= ?
+                   AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.user_id = u.id AND a.attendance_date = ?)"
+            );
+            $stmt->execute([$date, $date]);
+            $notIn = (int) $stmt->fetchColumn();
         }
     } catch (Throwable $e) {
         // ignore
     }
-
-    // Missing Daily SOW = has Advance but no Actual report yet today
-    $missingSow = 0;
-    try {
-        $stmt = db()->prepare(
-            "SELECT COUNT(*) FROM reports r
-             WHERE r.type = 'advance' AND r.report_date = ?
-               AND NOT EXISTS (
-                   SELECT 1 FROM reports a WHERE a.user_id = r.user_id
-                     AND a.type = 'actual' AND a.report_date = r.report_date
-               )"
-        );
-        $stmt->execute([$date]);
-        $missingSow = (int) $stmt->fetchColumn();
-    } catch (Throwable $e) {
-        // ignore
-    }
-
-    // Month-to-date rollup across all active staff
-    $month = ['present' => 0, 'absent' => 0, 'excused' => 0, 'totalDays' => 0];
-    try {
-        $mStart = substr($date, 0, 8) . '01';
-        $stmt = db()->prepare(
-            "SELECT status, COUNT(*) AS c FROM attendance
-             WHERE attendance_date >= ? AND attendance_date <= ? GROUP BY status"
-        );
-        $stmt->execute([$mStart, $date]);
-        foreach ($stmt->fetchAll() as $row) {
-            $s = (string) $row['status'];
-            if ($s === 'present' || $s === 'absent') {
-                $month[$s] += (int) $row['c'];
-                $month['totalDays'] += (int) $row['c'];
-            } elseif (in_array($s, ['leave', 'sick', 'half_day'], true)) {
-                $month['excused'] += (int) $row['c'];
-                $month['totalDays'] += (int) $row['c'];
-            }
-        }
-    } catch (Throwable $e) {
-        // ignore
-    }
-
-    $excused = $att['leave'] + $att['sick'] + $att['half_day'];
 
     return [
-        'absent' => $att['absent'],
-        'excused' => $excused,
-        'pendingLate' => pending_late_request_count(),
-        'missingSow' => $missingSow,
+        'absent' => $day[1],
+        'excused' => $day[2],
+        'not_in' => $notIn,
+        'pendingLate' => 0,
+        'missingSow' => 0,
         'month' => $month,
     ];
+}
+
+/** Day totals can include half-days: "6.5", or "6" when whole. */
+function format_day_count(float|int $n): string
+{
+    $n = (float) $n;
+    return floor($n) === $n ? (string) (int) $n : rtrim(rtrim(number_format($n, 1, '.', ''), '0'), '.');
 }
 
 /**
@@ -1358,3 +2702,30 @@ function fetch_attendance_day_flags(int $userId, string $date): ?array
         'marked_at' => $row['marked_at'] !== null ? (string) $row['marked_at'] : null,
     ];
 }
+
+function ensure_weekly_award_table(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    db()->exec(
+        "CREATE TABLE IF NOT EXISTS weekly_award_reports (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            week_start DATE NOT NULL,
+            week_end DATE NOT NULL,
+            headline VARCHAR(180) NOT NULL,
+            narrative TEXT NOT NULL,
+            award_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+            staff_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+            payload MEDIUMTEXT NOT NULL,
+            created_by INT UNSIGNED NULL,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_weekly_award_week (week_start),
+            CONSTRAINT fk_weekly_award_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+}
+

@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/_migration_guard.php';
+migration_guard();
+
 /**
  * Run once: php sql/migrate_v1_5.php
  * (or open in browser on the host)
@@ -8,14 +11,16 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/../includes/helpers.php';
 
-function table_exists(PDO $pdo, string $table): bool
-{
-    $stmt = $pdo->prepare(
-        'SELECT COUNT(*) FROM information_schema.TABLES
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?'
-    );
-    $stmt->execute([$table]);
-    return (int) $stmt->fetchColumn() > 0;
+if (!function_exists('table_exists')) {
+    function table_exists(PDO $pdo, string $table): bool
+    {
+        $stmt = $pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?'
+        );
+        $stmt->execute([$table]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
 }
 
 $pdo = db();

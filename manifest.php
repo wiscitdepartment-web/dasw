@@ -9,9 +9,9 @@ header('Content-Type: application/manifest+json; charset=utf-8');
 header('Cache-Control: no-cache');
 
 echo json_encode([
-    'name' => 'DASW — Daily Advance & Scope of Work',
+    'name' => 'DASW — Daily Advance Scope of Work',
     'short_name' => 'DASW',
-    'description' => 'Daily Advance Report, attendance, and Advance vs Daily SOW matching.',
+    'description' => 'Daily Advance Report and attendance linked to the Advance deadline.',
     'start_url' => $prefix . '/login.php',
     'scope' => ($prefix === '' ? '/' : $prefix . '/'),
     'display' => 'standalone',

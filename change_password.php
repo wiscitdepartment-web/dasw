@@ -48,17 +48,17 @@ render_header('Change password', $user);
 ?>
 <div class="flex min-h-[calc(100vh-12rem)] items-center justify-center py-4">
 <section class="<?= e(ui_panel()) ?> mb-0 w-full max-w-lg">
-    <h1 class="text-2xl font-bold text-slate-900 text-center">Change password</h1>
-    <?php if ($forced): ?>
-        <p class="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm text-amber-950">
-            You must set a new password before using DASW.
-        </p>
-    <?php else: ?>
-        <p class="mt-1 text-center text-sm text-slate-500">Choose a new password for your account.</p>
-    <?php endif; ?>
+    <div class="<?= e(ui_card_header()) ?> text-center sm:items-center">
+        <h1 class="<?= e(ui_card_title()) ?>">Change password</h1>
+        <?php if ($forced): ?>
+            <?= ui_alert('warning', '', 'You must set a new password before using DASW.', 'mt-2 text-left') ?>
+        <?php else: ?>
+            <p class="<?= e(ui_card_desc()) ?>">Choose a new password for your account.</p>
+        <?php endif; ?>
+    </div>
 
     <?php if ($error !== ''): ?>
-        <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-center text-sm text-rose-800"><?= e($error) ?></div>
+        <?= ui_alert('destructive', '', e($error), 'mt-4 text-center') ?>
     <?php endif; ?>
 
     <form method="post" class="mt-5 space-y-4" autocomplete="off">
@@ -79,7 +79,7 @@ render_header('Change password', $user);
                 'autocomplete' => 'new-password',
                 'id' => 'new_password',
             ]) ?>
-            <span class="mt-1 block text-xs font-normal text-slate-500">At least 8 characters.</span>
+            <span class="mt-1 block text-xs font-normal text-muted-foreground">At least 8 characters.</span>
         </label>
         <label class="<?= e(ui_label()) ?>">Confirm new password
             <?= ui_password_field('confirm_password', [

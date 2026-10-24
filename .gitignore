@@ -3,6 +3,20 @@
 composer.phar
 composer.lock
 /config/app.local.php
+/uploads/photos/*
+!/uploads/photos/.htaccess
+
+# Backups and archives (may contain credentials)
+*.zip
+*.sql.gz
+dasw-backup-*.sql
+
+# Website secrets and runtime data
+/website/data/config.php
+/website/data/mail.php
+/website/data/*.sqlite
+/site/inquiries/*
+!/site/inquiries/.htaccess
 
 # Auto-generated entries
 # Dependencies
