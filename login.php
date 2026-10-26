@@ -92,13 +92,16 @@ $appName = app_config()['app_name'];
 $deadline = $settings ? advance_deadline_label($settings) : '8:00 AM';
 $heroImg = base_url('img/login-bg.jpg');
 $logoImg = base_url('img/LOGO.png');
+
+$headlineLines = ['Your daily advance.', 'Your attendance.', 'One place.'];
+$wordIndex = 0;
 ?>
 <!DOCTYPE html>
 <html lang="en" data-base="<?= e(rtrim((string) (app_config()['base_path'] ?? ''), '/')) ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0a1f44">
+    <meta name="theme-color" content="#05070c">
     <?= theme_head_script() ?>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -109,17 +112,37 @@ $logoImg = base_url('img/LOGO.png');
     <title>Sign in · <?= e($appName) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= e(asset_url('assets/css/app.css')) ?>">
     <style>
         .login-page {
-            --login-navy: #0a1f44;
-            --login-navy-2: #1a3a6e;
-            --login-orange: #e85d04;
+            --lg-navy: #05070c;
+            --lg-navy-2: #0b1a3a;
+            --lg-copper: #f26522;
+            --lg-copper-2: #ff7a38;
+            --lg-paper: #f4f6fb;
+            --lg-card: #ffffff;
+            --lg-ink: #10203a;
+            --lg-muted: #5a6880;
+            --lg-line: rgba(29, 78, 163, 0.16);
+            --lg-field: #f7f8fc;
+            --lg-grid: rgba(16, 32, 58, 0.05);
+            --lg-shadow: 0 24px 50px rgba(5, 7, 12, 0.12);
             min-height: 100dvh;
-            font-family: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
-            background: hsl(var(--background));
-            color: hsl(var(--foreground));
+            margin: 0;
+            font-family: "Barlow", ui-sans-serif, system-ui, sans-serif;
+            background: var(--lg-paper);
+            color: var(--lg-ink);
+        }
+        .dark .login-page {
+            --lg-paper: #0a0e16;
+            --lg-card: #141b28;
+            --lg-ink: #e6eaf2;
+            --lg-muted: #9aa6ba;
+            --lg-line: rgba(148, 170, 210, 0.16);
+            --lg-field: #0e1420;
+            --lg-grid: rgba(255, 255, 255, 0.035);
+            --lg-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
         }
         .login-shell {
             display: grid;
@@ -127,20 +150,22 @@ $logoImg = base_url('img/LOGO.png');
             grid-template-columns: 1fr;
         }
         @media (min-width: 960px) {
-            .login-shell { grid-template-columns: 1.05fr 0.95fr; }
+            .login-shell { grid-template-columns: 1.1fr 0.9fr; }
         }
+
+        /* ---------- Brand panel ---------- */
         .login-brand {
             position: relative;
             display: flex;
             flex-direction: column;
             justify-content: flex-end;
-            min-height: 38dvh;
+            min-height: 46dvh;
             overflow: hidden;
             color: #fff;
-            background: var(--login-navy);
+            background: var(--lg-navy);
         }
         @media (min-width: 960px) {
-            .login-brand { min-height: 100dvh; justify-content: space-between; padding: 2.5rem; }
+            .login-brand { min-height: 100dvh; }
         }
         .login-brand-photo {
             position: absolute;
@@ -148,239 +173,451 @@ $logoImg = base_url('img/LOGO.png');
             width: 100%;
             height: 100%;
             object-fit: cover;
-            transform: scale(1.04);
-            animation: login-ken 18s ease-in-out infinite alternate;
+            transform: scale(1.08);
+            animation: lg-kenburns 22s ease-out forwards;
         }
         .login-brand-overlay {
             position: absolute;
             inset: 0;
+            z-index: 1;
             background:
-                linear-gradient(180deg, rgba(10, 31, 68, 0.55) 0%, rgba(10, 31, 68, 0.82) 45%, rgba(10, 31, 68, 0.96) 100%),
-                linear-gradient(90deg, rgba(10, 31, 68, 0.65) 0%, transparent 60%);
+                linear-gradient(180deg, rgba(11, 22, 36, 0.4), rgba(5, 7, 12, 0.94)),
+                radial-gradient(ellipse at 18% 12%, rgba(242, 101, 34, 0.2), transparent 45%);
         }
         .login-brand-grid {
             position: absolute;
             inset: 0;
-            opacity: 0.1;
+            z-index: 1;
             background-image:
-                linear-gradient(rgba(255,255,255,.18) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255,255,255,.18) 1px, transparent 1px);
-            background-size: 48px 48px;
+                linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+            background-size: 64px 64px;
+            mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.6), transparent 85%);
             pointer-events: none;
+        }
+        .login-brand-scan {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: -20%;
+            height: 22%;
+            z-index: 2;
+            background: linear-gradient(180deg, transparent, rgba(242, 101, 34, 0.16), transparent);
+            animation: lg-scan 5.5s linear infinite;
+            pointer-events: none;
+        }
+        .login-brand-frame {
+            position: absolute;
+            inset: 24px;
+            z-index: 3;
+            pointer-events: none;
+        }
+        .login-brand-frame span {
+            position: absolute;
+            width: 38px;
+            height: 38px;
+            border: 2px solid rgba(242, 101, 34, 0.72);
+        }
+        .login-brand-frame span:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+        .login-brand-frame span:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+        .login-brand-frame span:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+        .login-brand-frame span:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+        .login-telemetry {
+            position: absolute;
+            top: 44px;
+            right: 52px;
+            z-index: 3;
+            display: grid;
+            gap: 6px;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            font-family: "Share Tech Mono", ui-monospace, monospace;
+            font-size: 0.72rem;
+            letter-spacing: 0.14em;
+            color: rgba(255, 255, 255, 0.72);
+            text-align: right;
+        }
+        .login-telemetry .live { color: var(--lg-copper); }
+        .login-telemetry .live::before {
+            content: "";
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            margin-right: 8px;
+            border-radius: 50%;
+            background: var(--lg-copper);
+            animation: lg-pulse 1.8s ease-out infinite;
         }
         .login-brand-inner {
             position: relative;
-            z-index: 1;
+            z-index: 4;
             display: flex;
             flex-direction: column;
-            gap: 1.25rem;
-            padding: 1.5rem 1.25rem 1.75rem;
+            gap: 2rem;
+            padding: 1.75rem 1.5rem 2rem;
         }
         @media (min-width: 960px) {
-            .login-brand-inner { padding: 0; max-width: 34rem; height: 100%; justify-content: space-between; }
+            .login-brand-inner {
+                height: 100%;
+                justify-content: space-between;
+                padding: 3.25rem 3.5rem 3.5rem;
+            }
         }
         .login-brand-top {
             display: flex;
             align-items: center;
             gap: 0.85rem;
+            color: #fff;
+            text-decoration: none;
         }
         .login-brand-top img {
-            width: 52px;
-            height: 52px;
-            border-radius: 0.5rem;
-            background: rgba(255,255,255,.1);
+            width: 54px;
+            height: 54px;
             object-fit: contain;
-            padding: 0.2rem;
         }
         .login-brand-top strong {
             display: block;
-            font-family: Merriweather, Georgia, serif;
-            font-size: 1.35rem;
-            font-weight: 900;
-            letter-spacing: -0.02em;
+            font-family: "Oswald", sans-serif;
+            font-size: 1.45rem;
+            letter-spacing: 0.14em;
         }
         .login-brand-top span {
             display: block;
-            margin-top: 0.1rem;
-            font-size: 0.78rem;
-            color: rgba(255,255,255,.72);
+            font-size: 0.74rem;
+            color: rgba(255, 255, 255, 0.7);
         }
         .login-eyebrow {
-            margin: 0 0 0.65rem;
-            font-size: 0.72rem;
+            margin: 0 0 14px;
+            font-size: 0.76rem;
             font-weight: 700;
-            letter-spacing: 0.14em;
+            letter-spacing: 0.16em;
             text-transform: uppercase;
-            color: var(--login-orange);
+            color: var(--lg-copper);
         }
         .login-headline {
             margin: 0;
-            font-family: Merriweather, Georgia, serif;
-            font-size: clamp(1.55rem, 2.4vw, 2.25rem);
-            font-weight: 900;
-            line-height: 1.2;
-            letter-spacing: -0.02em;
+            font-family: "Oswald", sans-serif;
+            font-size: clamp(2.2rem, 4.4vw, 3.9rem);
+            font-weight: 700;
+            line-height: 1.05;
+            letter-spacing: 0.01em;
+        }
+        .login-headline .line { display: block; }
+        .login-headline .line:last-child { color: var(--lg-copper); }
+        .login-headline .word {
+            display: inline-block;
+            overflow: hidden;
+            vertical-align: bottom;
+            padding-bottom: 0.06em;
+        }
+        .login-headline .word > span {
+            display: inline-block;
+            opacity: 0;
+            transform: translateY(105%);
+            animation: lg-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation-delay: var(--d, 0.15s);
+        }
+        .lg-fade {
+            opacity: 0;
+            transform: translateY(24px);
+            animation: lg-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation-delay: var(--d, 0.2s);
         }
         .login-lede {
-            margin: 0.85rem 0 0;
-            max-width: 28rem;
-            font-size: 0.98rem;
-            line-height: 1.65;
-            color: rgba(255,255,255,.82);
+            max-width: 34rem;
+            margin: 1.1rem 0 0;
+            font-size: 1.05rem;
+            line-height: 1.6;
+            color: rgba(255, 255, 255, 0.84);
         }
         .login-pill-row {
             display: flex;
             flex-wrap: wrap;
-            gap: 0.45rem;
-            margin-top: 1.15rem;
+            gap: 0.5rem;
+            margin-top: 1.4rem;
         }
         .login-pill {
             display: inline-flex;
             align-items: center;
-            border: 1px solid rgba(255,255,255,.22);
+            gap: 8px;
+            min-height: 36px;
+            padding: 0 14px 0 6px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
             border-radius: 999px;
-            padding: 0.28rem 0.7rem;
-            font-size: 0.72rem;
+            background: rgba(255, 255, 255, 0.06);
+            font-size: 0.82rem;
             font-weight: 600;
-            letter-spacing: 0.02em;
-            color: rgba(255,255,255,.9);
-            background: rgba(255,255,255,.08);
+            transition: border-color 0.25s, background 0.25s, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .login-pill:hover {
+            border-color: var(--lg-copper);
+            background: rgba(242, 101, 34, 0.1);
+            transform: translateY(-2px);
+        }
+        .login-pill span {
+            display: inline-grid;
+            place-items: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: rgba(242, 101, 34, 0.18);
+            color: var(--lg-copper);
+            font-family: "Share Tech Mono", ui-monospace, monospace;
+            font-size: 0.7rem;
         }
         .login-deadline {
-            margin-top: 1.15rem;
-            display: inline-flex;
-            align-items: baseline;
-            gap: 0.45rem;
-            border-left: 3px solid var(--login-orange);
-            padding-left: 0.75rem;
-            font-size: 0.88rem;
-            color: rgba(255,255,255,.88);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-top: 1.6rem;
+            padding: 0.9rem 1.1rem;
+            max-width: 26rem;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-left: 3px solid var(--lg-copper);
+            border-radius: 12px;
+            background: rgba(5, 7, 12, 0.45);
+            backdrop-filter: blur(6px);
+        }
+        .login-deadline small {
+            display: block;
+            font-family: "Share Tech Mono", ui-monospace, monospace;
+            font-size: 0.7rem;
+            letter-spacing: 0.16em;
+            white-space: nowrap;
+            color: rgba(255, 255, 255, 0.6);
         }
         .login-deadline strong {
-            font-size: 1.05rem;
-            font-weight: 700;
-            color: #fff;
-        }
-        .login-meta {
-            margin: 1rem 0 0;
-            font-size: 0.78rem;
-            color: rgba(255,255,255,.55);
-        }
-        .login-accent {
             display: block;
-            width: 2.5rem;
-            height: 3px;
-            margin-top: 1rem;
-            border-radius: 999px;
-            background: var(--login-orange);
+            font-family: "Oswald", sans-serif;
+            font-size: 1.6rem;
+            line-height: 1.1;
+            color: var(--lg-copper);
         }
+        .login-deadline p {
+            margin: 0;
+            font-size: 0.85rem;
+            line-height: 1.45;
+            color: rgba(255, 255, 255, 0.78);
+        }
+
+        /* ---------- Form panel ---------- */
         .login-panel {
             position: relative;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 1.5rem 1.15rem 2rem;
-            background:
-                radial-gradient(ellipse 80% 50% at 100% 0%, hsl(25 95% 53% / 0.06), transparent 55%),
-                radial-gradient(ellipse 60% 40% at 0% 100%, hsl(221 83% 33% / 0.06), transparent 50%),
-                hsl(var(--background));
+            padding: 2rem 1.25rem 2.5rem;
+            background-color: var(--lg-paper);
+            background-image:
+                radial-gradient(ellipse 70% 45% at 100% 0%, rgba(242, 101, 34, 0.08), transparent 60%),
+                linear-gradient(var(--lg-grid) 1px, transparent 1px),
+                linear-gradient(90deg, var(--lg-grid) 1px, transparent 1px);
+            background-size: auto, 40px 40px, 40px 40px;
         }
         @media (min-width: 960px) {
-            .login-panel { padding: 2.5rem; }
-        }
-        .login-card-wrap {
-            width: 100%;
-            max-width: 26rem;
-            animation: login-rise 0.55s ease-out both;
-        }
-        .login-card {
-            border: 1px solid hsl(var(--border));
-            border-radius: var(--radius);
-            background: hsl(var(--card));
-            color: hsl(var(--card-foreground));
-            box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(10 31 68 / 0.06);
-            padding: 1.5rem;
-        }
-        @media (min-width: 640px) {
-            .login-card { padding: 1.75rem; }
-        }
-        .login-card-header {
-            margin-bottom: 1.35rem;
-        }
-        .login-card-header h1 {
-            margin: 0;
-            font-family: Merriweather, Georgia, serif;
-            font-size: 1.45rem;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-            color: var(--login-navy);
-        }
-        .login-card-header p {
-            margin: 0.4rem 0 0;
-            font-size: 0.9rem;
-            color: hsl(var(--muted-foreground));
-        }
-        .login-card .login-submit {
-            width: 100%;
-            background: var(--login-orange);
-            color: #fff;
-            border: none;
-        }
-        .login-card .login-submit:hover {
-            background: #c44b00;
-        }
-        .login-footnote {
-            margin-top: 1.15rem;
-            font-size: 0.78rem;
-            line-height: 1.5;
-            color: hsl(var(--muted-foreground));
-            text-align: center;
-        }
-        .login-links {
-            margin-top: 1.25rem;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.65rem;
-            font-size: 0.875rem;
-        }
-        .login-links a {
-            color: hsl(var(--muted-foreground));
-            text-decoration: none;
-        }
-        .login-links a:hover {
-            color: var(--login-navy);
-            text-decoration: underline;
-            text-underline-offset: 3px;
-        }
-        .login-copy {
-            font-size: 0.75rem;
-            color: hsl(var(--muted-foreground));
-            text-align: center;
+            .login-panel { padding: 3rem; }
         }
         .login-theme-toggle {
             position: absolute;
-            top: 1rem;
-            right: 1rem;
+            top: 1.25rem;
+            right: 1.25rem;
+            width: 42px !important;
+            height: 42px !important;
+            border-radius: 50% !important;
+            border-color: var(--lg-line) !important;
+            background: var(--lg-card) !important;
+            color: var(--lg-ink) !important;
+            transition: border-color 0.25s, color 0.25s, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
         }
-        .dark .login-card-header h1,
-        .dark .login-links a:hover {
-            color: hsl(var(--foreground));
+        .login-theme-toggle:hover {
+            border-color: var(--lg-copper) !important;
+            color: var(--lg-copper) !important;
+            transform: rotate(18deg);
         }
-        .dark .login-card {
-            box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+        .login-card-wrap {
+            width: 100%;
+            max-width: 27rem;
         }
-        @keyframes login-rise {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+        .login-card {
+            position: relative;
+            padding: 2rem 1.6rem 1.75rem;
+            border: 1px solid var(--lg-line);
+            border-top: 3px solid var(--lg-copper);
+            border-radius: 18px;
+            background: var(--lg-card);
+            color: var(--lg-ink);
+            box-shadow: var(--lg-shadow);
         }
-        @keyframes login-ken {
-            from { transform: scale(1.04) translate3d(0, 0, 0); }
-            to { transform: scale(1.1) translate3d(-1.5%, -1%, 0); }
+        @media (min-width: 640px) {
+            .login-card { padding: 2.25rem 2rem 2rem; }
+        }
+        .login-card-header { margin-bottom: 1.6rem; }
+        .login-card-header .login-eyebrow { margin-bottom: 10px; }
+        .login-card-header h1 {
+            margin: 0;
+            font-family: "Oswald", sans-serif;
+            font-size: 1.85rem;
+            font-weight: 600;
+            line-height: 1.1;
+            letter-spacing: 0.01em;
+            color: var(--lg-ink);
+        }
+        .login-card-header p {
+            margin: 0.45rem 0 0;
+            font-size: 0.95rem;
+            color: var(--lg-muted);
+        }
+        .login-card label {
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--lg-ink);
+        }
+        .login-card input[type="text"],
+        .login-card input[type="password"] {
+            height: 48px;
+            margin-top: 0.45rem;
+            padding-left: 14px;
+            border: 1px solid var(--lg-line);
+            border-radius: 10px;
+            background: var(--lg-field);
+            color: var(--lg-ink);
+            font-family: "Barlow", sans-serif;
+            font-size: 1rem;
+            box-shadow: none;
+            transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
+        }
+        .login-card .relative > input[type="password"],
+        .login-card .relative > input[type="text"] { margin-top: 0; }
+        .login-card .relative { margin-top: 0.45rem; }
+        .login-card input:focus,
+        .login-card input:focus-visible {
+            outline: none;
+            border-color: var(--lg-copper);
+            background: var(--lg-card);
+            box-shadow: 0 0 0 4px rgba(242, 101, 34, 0.16) !important;
+        }
+        .login-card .password-toggle { color: var(--lg-muted); }
+        .login-card .password-toggle:hover { color: var(--lg-copper); }
+        .login-submit {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.55rem;
+            width: 100%;
+            min-height: 50px;
+            margin-top: 0.4rem;
+            border: 0;
+            border-radius: 999px;
+            background: var(--lg-copper);
+            color: #fff;
+            font: 700 1rem/1 "Barlow", sans-serif;
+            cursor: pointer;
+            overflow: hidden;
+            isolation: isolate;
+            box-shadow: 0 10px 24px rgba(242, 101, 34, 0.3);
+            transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), background 0.25s;
+        }
+        .login-submit::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.32) 50%, transparent 80%);
+            transform: translateX(-130%);
+            transition: transform 0.7s ease;
+        }
+        .login-submit:hover { background: var(--lg-copper-2); transform: translateY(-2px); }
+        .login-submit:hover::after { transform: translateX(130%); }
+        .login-submit:disabled { opacity: 0.75; cursor: progress; transform: none; }
+        .login-submit svg { width: 18px; height: 18px; transition: transform 0.3s; }
+        .login-submit:hover svg { transform: translateX(3px); }
+        .login-footnote {
+            display: flex;
+            gap: 0.6rem;
+            margin: 1.35rem 0 0;
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            background: rgba(242, 101, 34, 0.08);
+            font-size: 0.84rem;
+            line-height: 1.5;
+            color: var(--lg-muted);
+        }
+        .login-footnote strong { color: var(--lg-ink); }
+        .login-footnote::before {
+            content: "";
+            flex: 0 0 8px;
+            height: 8px;
+            margin-top: 0.4rem;
+            border-radius: 50%;
+            background: var(--lg-copper);
+        }
+        .login-links {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.6rem 1rem;
+            margin-top: 1.4rem;
+            font-size: 0.88rem;
+        }
+        .login-links a {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-weight: 600;
+            color: var(--lg-muted);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+        .login-links a:hover { color: var(--lg-copper); }
+        .login-copy {
+            margin: 0;
+            font-size: 0.78rem;
+            color: var(--lg-muted);
+        }
+        .login-card-wrap > * {
+            opacity: 0;
+            transform: translateY(24px);
+            animation: lg-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .login-card-wrap > :nth-child(2) { animation-delay: 0.15s; }
+
+        @media (max-width: 959px) {
+            .login-panel { padding-top: 4.75rem; }
+            .login-brand-overlay {
+                background:
+                    linear-gradient(180deg, rgba(5, 7, 12, 0.55), rgba(5, 7, 12, 0.92) 55%),
+                    radial-gradient(ellipse at 18% 12%, rgba(242, 101, 34, 0.2), transparent 45%);
+            }
+            .login-telemetry { top: 24px; right: 24px; font-size: 0.64rem; }
+            .login-brand-frame { inset: 14px; }
+            .login-brand-frame span { width: 26px; height: 26px; }
+            .login-brand-inner > div:last-child .login-pill-row,
+            .login-lede { display: none; }
+        }
+        @media (max-width: 520px) {
+            .login-telemetry { display: none; }
+            .login-deadline { margin-top: 1.1rem; }
+        }
+
+        @keyframes lg-kenburns { to { transform: scale(1.2) translate(-2.4%, -1.6%); } }
+        @keyframes lg-scan { to { top: 110%; } }
+        @keyframes lg-rise { to { opacity: 1; transform: none; } }
+        @keyframes lg-pulse {
+            0% { box-shadow: 0 0 0 0 rgba(242, 101, 34, 0.7); }
+            70% { box-shadow: 0 0 0 8px rgba(242, 101, 34, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(242, 101, 34, 0); }
         }
         @media (prefers-reduced-motion: reduce) {
-            .login-brand-photo,
-            .login-card-wrap { animation: none; }
+            .login-page *,
+            .login-page *::before,
+            .login-page *::after { animation: none !important; transition: none !important; }
+            .login-headline .word > span,
+            .lg-fade,
+            .login-card-wrap > * { opacity: 1; transform: none; }
+            .login-brand-photo { transform: none; }
         }
     </style>
 </head>
@@ -390,27 +627,47 @@ $logoImg = base_url('img/LOGO.png');
         <img class="login-brand-photo" src="<?= e($heroImg) ?>" alt="" fetchpriority="high">
         <div class="login-brand-overlay" aria-hidden="true"></div>
         <div class="login-brand-grid" aria-hidden="true"></div>
+        <div class="login-brand-scan" aria-hidden="true"></div>
+        <div class="login-brand-frame" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <ul class="login-telemetry" aria-hidden="true">
+            <li>HQ · BACOLOD</li>
+            <li>PHT <span data-clock>--:--:--</span></li>
+            <li>CUT-OFF <?= e(strtoupper($deadline)) ?></li>
+            <li class="live">SYS · ONLINE</li>
+        </ul>
         <div class="login-brand-inner">
-            <div class="login-brand-top">
+            <a class="login-brand-top lg-fade" style="--d: 0.05s" href="<?= e(base_url('index.php')) ?>">
                 <img src="<?= e($logoImg) ?>" alt="">
-                <div>
+                <span>
                     <strong><?= e($appName) ?></strong>
                     <span>Daily Advance &amp; Scope of Work</span>
-                </div>
-            </div>
+                </span>
+            </a>
             <div>
-                <p class="login-eyebrow">Warlen Industrial Sales Corporation</p>
-                <h2 class="login-headline">Your daily advance.<br>Your attendance. One place.</h2>
-                <p class="login-lede">Submit your Advance from 12:00 AM to <?= e($deadline) ?>, file your accomplishment from <?= e(dar_opens_label()) ?> to <?= e(dar_closes_label()) ?>, and log overtime the same evening.</p>
-                <span class="login-accent" aria-hidden="true"></span>
-                <div class="login-pill-row" aria-label="DASW modules">
-                    <span class="login-pill">Advance</span>
-                    <span class="login-pill">Accomplishment</span>
-                    <span class="login-pill">Overtime</span>
-                    <span class="login-pill">Attendance</span>
+                <p class="login-eyebrow lg-fade" style="--d: 0.1s">Warlen Industrial Sales Corporation</p>
+                <h2 class="login-headline" aria-label="<?= e(implode(' ', $headlineLines)) ?>">
+                    <?php foreach ($headlineLines as $line): ?>
+                        <span class="line" aria-hidden="true">
+                            <?php foreach (explode(' ', $line) as $word): ?>
+                                <span class="word"><span style="--d: <?= number_format(0.2 + $wordIndex++ * 0.07, 2) ?>s"><?= e($word) ?></span></span>
+                            <?php endforeach; ?>
+                        </span>
+                    <?php endforeach; ?>
+                </h2>
+                <p class="login-lede lg-fade" style="--d: 0.75s">Submit your Advance from 12:00 AM to <?= e($deadline) ?>, file your accomplishment from <?= e(dar_opens_label()) ?> to <?= e(dar_closes_label()) ?>, and log overtime the same evening.</p>
+                <div class="login-pill-row lg-fade" style="--d: 0.9s" aria-label="DASW modules">
+                    <span class="login-pill"><span>01</span>Advance</span>
+                    <span class="login-pill"><span>02</span>Accomplishment</span>
+                    <span class="login-pill"><span>03</span>Overtime</span>
+                    <span class="login-pill"><span>04</span>Attendance</span>
                 </div>
-                <p class="login-deadline">Today’s cut-off <strong><?= e($deadline) ?></strong></p>
-                <p class="login-meta">Staff, HR &amp; Board portal · Warlen Industrial Sales Corp.</p>
+                <div class="login-deadline lg-fade" style="--d: 1s">
+                    <div>
+                        <small>TODAY’S CUT-OFF</small>
+                        <strong><?= e($deadline) ?></strong>
+                    </div>
+                    <p>Staff, HR &amp; Board portal · Warlen Industrial Sales Corp.</p>
+                </div>
             </div>
         </div>
     </aside>
@@ -420,6 +677,7 @@ $logoImg = base_url('img/LOGO.png');
         <div class="login-card-wrap">
             <section class="login-card">
                 <div class="login-card-header">
+                    <p class="login-eyebrow">Employee portal</p>
                     <h1>Sign in to <?= e($appName) ?></h1>
                     <p>Use your employee ID or username</p>
                 </div>
@@ -431,7 +689,7 @@ $logoImg = base_url('img/LOGO.png');
                     <?= ui_alert(($loginFlash['type'] ?? '') === 'error' ? 'destructive' : 'info', '', '<p>' . e((string) ($loginFlash['message'] ?? '')) . '</p>', 'mb-4') ?>
                 <?php endif; ?>
 
-                <form method="post" action="<?= e(base_url('login.php')) ?>" class="space-y-4">
+                <form method="post" action="<?= e(base_url('login.php')) ?>" class="space-y-4" data-login-form>
                     <?= csrf_field() ?>
                     <div>
                         <label class="<?= e(ui_label()) ?>" for="username">Username</label>
@@ -453,22 +711,48 @@ $logoImg = base_url('img/LOGO.png');
                             'placeholder' => '••••••••',
                         ]) ?>
                     </div>
-                    <button class="<?= e(ui_btn('primary')) ?> login-submit" type="submit">Sign in</button>
+                    <button class="login-submit" type="submit">
+                        Sign in
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
                 </form>
 
                 <p class="login-footnote">
-                    Advance from 12:00 AM to <strong class="text-foreground"><?= e($deadline) ?></strong> = Present.
-                    No Advance by then = Absent.
+                    <span>Advance from 12:00 AM to <strong><?= e($deadline) ?></strong> = Present. No Advance by then = Absent.</span>
                 </p>
             </section>
 
             <div class="login-links">
-                <a href="<?= e(base_url('index.php')) ?>">← Back to website</a>
+                <a href="<?= e(base_url('index.php')) ?>">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+                    Back to website
+                </a>
                 <p class="login-copy">© Warlen Industrial Sales Corp. · <?= e($appName) ?></p>
             </div>
         </div>
     </main>
 </div>
+<script>
+(function () {
+    var clock = document.querySelector('[data-clock]');
+    if (clock && window.Intl) {
+        var fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        var tick = function () { clock.textContent = fmt.format(new Date()); };
+        tick();
+        setInterval(tick, 1000);
+    }
+    var form = document.querySelector('[data-login-form]');
+    if (form) {
+        form.addEventListener('submit', function () {
+            var btn = form.querySelector('.login-submit');
+            if (btn && form.checkValidity()) {
+                btn.disabled = true;
+                btn.firstChild.textContent = 'Signing in… ';
+            }
+        });
+    }
+})();
+</script>
 <script src="<?= e(base_url('assets/js/pwa.js')) ?>"></script>
 <script src="<?= e(base_url('assets/js/password-toggle.js')) ?>"></script>
 <script src="<?= e(asset_url('assets/js/theme.js')) ?>"></script>

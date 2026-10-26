@@ -1,6 +1,4 @@
 <?php
-$page = 'projects';
-require __DIR__ . '/site/includes/header.php';
 $latest = [
   ['img' => 'site/images/wilcon-ilocos.jpg', 'title' => 'Wilcon Depot — Ilocos', 'services' => ['Civil Works', 'Security Setup']],
   ['img' => 'site/images/wilcon-ormoc.jpg', 'title' => 'Wilcon Depot — Ormoc', 'services' => ['MEP Works', 'Civil Works']],
@@ -40,70 +38,126 @@ $groups = [
     ],
   ],
 ];
+$clientCount = array_sum(array_map(fn ($group) => count($group['clients']), $groups));
+$firstGroup = array_key_first($groups);
+
+$landingPage = 'projects';
+$pageTitle = 'Projects | Warlen Industrial Sales Corporation';
+$pageDescription = 'Completed MEPF and civil works projects by Warlen Industrial Sales Corporation (Deka Sales) across hospitals, malls, commercial buildings, and food industry sites in the Philippines.';
+require __DIR__ . '/site/includes/landing-header.php';
 ?>
-<main id="main">
-  <section class="page-hero">
-    <div class="container">
-      <p class="section-label">Our Portfolio</p>
-      <h1>Past Projects</h1>
-      <p>Browse our portfolio of completed projects across hospitals, malls, commercial buildings, and more throughout the Philippines.</p>
-    </div>
-  </section>
-  <div class="hero-stripe"></div>
 
-  <section class="section">
-    <div class="container">
-      <p class="section-label">Most Recent</p>
-      <h2 class="section-title" style="font-size:clamp(2rem,4vw,3rem);margin:0.75rem 0 3rem">Latest Projects</h2>
-      <div class="project-grid latest reveal">
-        <?php foreach ($latest as $project): ?>
-          <article class="card project-card">
-            <div class="thumb"><img src="<?= htmlspecialchars($project['img']) ?>" alt="<?= htmlspecialchars($project['title']) ?>"></div>
-            <div class="body">
-              <h3><?= htmlspecialchars($project['title']) ?></h3>
-              <div class="chips">
-                <?php foreach ($project['services'] as $service): ?>
-                  <span class="chip"><?= htmlspecialchars($service) ?></span>
-                <?php endforeach; ?>
-              </div>
-            </div>
-          </article>
-        <?php endforeach; ?>
+  <main id="main">
+    <section class="hero page-hero">
+      <div class="hero-media">
+        <img src="site/images/wilcon-ilocos.jpg" alt="Wilcon Depot Ilocos under construction at night">
       </div>
-    </div>
-  </section>
+      <div class="hero-overlay"></div>
+      <div class="hero-grid" aria-hidden="true"></div>
+      <div class="hero-scan" aria-hidden="true"></div>
+      <div class="hero-frame" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="container hero-content">
+        <p class="eyebrow hero-fade">Our portfolio</p>
+        <h1 data-split>Past projects</h1>
+        <p class="lede hero-fade" style="--d: 0.5s">Browse our portfolio of completed projects across hospitals, malls, commercial buildings, and more throughout the Philippines.</p>
+        <div class="hero-actions hero-fade" style="--d: 0.7s">
+          <a class="btn btn-primary" href="#latest">Latest projects</a>
+          <a class="btn btn-ghost" href="#clients">Previous clients</a>
+        </div>
+      </div>
+    </section>
 
-  <section class="section muted">
-    <div class="container">
-      <div class="section-head center">
-        <p class="section-label">Who We've Worked With</p>
-        <h2 class="section-title">Previous Clients</h2>
-        <span class="accent-bar center"></span>
+    <section class="stats" aria-label="Portfolio highlights">
+      <div class="container stats-grid" data-stagger>
+        <article>
+          <strong data-count="<?= count($latest) ?>"><?= count($latest) ?></strong>
+          <span>Latest projects</span>
+        </article>
+        <article>
+          <strong data-count="<?= $clientCount ?>"><?= $clientCount ?></strong>
+          <span>Clients featured</span>
+        </article>
+        <article>
+          <strong data-count="<?= count($groups) ?>"><?= count($groups) ?></strong>
+          <span>Sectors served</span>
+        </article>
+        <article>
+          <strong data-count="30" data-suffix="+">30+</strong>
+          <span>Years in service</span>
+        </article>
       </div>
-      <div class="filter-row reveal" data-filter-group>
-        <?php $first = true; foreach ($groups as $id => $group): ?>
-          <button class="filter-btn <?= $first ? 'is-active' : '' ?>" type="button" data-filter="<?= htmlspecialchars($id) ?>"><?= htmlspecialchars($group['label']) ?></button>
-        <?php $first = false; endforeach; ?>
-      </div>
-      <div class="client-grid reveal">
-        <?php foreach ($groups as $id => $group): foreach ($group['clients'] as $client): ?>
-          <figure class="card client-card" data-category="<?= htmlspecialchars($id) ?>" <?= $id === 'hospitals' ? '' : 'hidden' ?>>
-            <img src="<?= htmlspecialchars($client['img']) ?>" alt="<?= htmlspecialchars($client['name']) ?>">
-            <span><?= htmlspecialchars($client['name']) ?></span>
-          </figure>
-        <?php endforeach; endforeach; ?>
-      </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="band">
-    <div class="container band-inner">
-      <div>
-        <h2>Want to work with us?</h2>
-        <p>Let's discuss your next project.</p>
+    <section class="section" id="latest">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <p class="eyebrow">Most recent</p>
+          <h2>Latest projects</h2>
+          <p>Recent Wilcon Depot builds where our team delivered civil, MEP, and air-conditioning works.</p>
+        </div>
+        <div class="project-grid project-grid-latest" data-stagger>
+          <?php foreach ($latest as $i => $project): ?>
+            <figure class="project-card<?= $i === 0 ? ' project-wide' : '' ?>">
+              <img src="<?= htmlspecialchars($project['img']) ?>" alt="<?= htmlspecialchars($project['title']) ?>" loading="lazy">
+              <figcaption>
+                <span><?= htmlspecialchars($project['title']) ?></span>
+                <span class="chips">
+                  <?php foreach ($project['services'] as $service): ?>
+                    <small class="chip"><?= htmlspecialchars($service) ?></small>
+                  <?php endforeach; ?>
+                </span>
+              </figcaption>
+            </figure>
+          <?php endforeach; ?>
+        </div>
       </div>
-      <a class="btn-primary" href="contact.php">Contact Us <?= icon('arrow') ?></a>
-    </div>
-  </section>
-</main>
-<?php require __DIR__ . '/site/includes/footer.php'; ?>
+    </section>
+
+    <section class="section clients" id="clients">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <p class="eyebrow">Who we’ve worked with</p>
+          <h2>Previous clients</h2>
+          <p>Filter by sector to see the facilities we have built, fitted out, and maintained.</p>
+        </div>
+        <div class="filter-row" role="group" aria-label="Filter clients by sector" data-filter-group data-reveal>
+          <?php foreach ($groups as $id => $group): ?>
+            <button class="filter-btn<?= $id === $firstGroup ? ' is-active' : '' ?>" type="button" data-filter="<?= htmlspecialchars($id) ?>" aria-pressed="<?= $id === $firstGroup ? 'true' : 'false' ?>">
+              <?= htmlspecialchars($group['label']) ?>
+              <span><?= count($group['clients']) ?></span>
+            </button>
+          <?php endforeach; ?>
+        </div>
+        <div class="client-grid" data-reveal>
+          <?php foreach ($groups as $id => $group): foreach ($group['clients'] as $client): ?>
+            <figure class="project-card client-card" data-category="<?= htmlspecialchars($id) ?>"<?= $id === $firstGroup ? '' : ' hidden' ?>>
+              <img src="<?= htmlspecialchars($client['img']) ?>" alt="<?= htmlspecialchars($client['name']) ?>" loading="lazy">
+              <figcaption>
+                <span><?= htmlspecialchars($client['name']) ?></span>
+                <small><?= htmlspecialchars($group['label']) ?></small>
+              </figcaption>
+            </figure>
+          <?php endforeach; endforeach; ?>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="hero-grid" aria-hidden="true"></div>
+      <div class="container cta-inner" data-reveal>
+        <div>
+          <p class="eyebrow">Start a project</p>
+          <h2>Want to work with us?</h2>
+          <p>Let’s discuss your next project — site, scope, and timeline.</p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="index.php#contact">Request a project quote</a>
+          <a class="btn btn-ghost" href="contact.php">Contact us</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<?php require __DIR__ . '/site/includes/landing-footer.php'; ?>

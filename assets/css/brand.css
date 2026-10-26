@@ -1,0 +1,374 @@
+/*
+ * DASW brand layer. Loaded after app.css by render_header() so the portal matches
+ * the public website (site/assets/css/landing.css): Barlow / Oswald, copper CTA,
+ * near-black navigation. Only design tokens and presentation change here.
+ */
+:root {
+  --background: 222 46% 97%;
+  --foreground: 217 57% 15%;
+  --card: 0 0% 100%;
+  --card-foreground: 217 57% 15%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 217 57% 15%;
+  --primary: 218 70% 38%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 30% 92%;
+  --secondary-foreground: 217 57% 15%;
+  --muted: 220 35% 95%;
+  --muted-foreground: 218 17% 43%;
+  --accent: 19 89% 54%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 217 41% 90%;
+  --input: 217 35% 86%;
+  --ring: 19 89% 54%;
+  --radius: 0.75rem;
+  --sidebar: 224 41% 3%;
+  --sidebar-foreground: 220 33% 93%;
+  --sidebar-accent: 222 28% 11%;
+  --sidebar-border: 222 24% 12%;
+  --brand-copper: #f26522;
+  --brand-copper-2: #ff7a38;
+  --brand-shadow: 0 1px 2px rgba(5, 7, 12, 0.04), 0 14px 34px rgba(5, 7, 12, 0.07);
+}
+
+.dark {
+  --background: 220 38% 6%;
+  --foreground: 220 33% 93%;
+  --card: 219 33% 12%;
+  --card-foreground: 220 33% 93%;
+  --popover: 219 33% 12%;
+  --popover-foreground: 220 33% 93%;
+  --primary: 217 82% 65%;
+  --primary-foreground: 220 38% 6%;
+  --secondary: 219 28% 17%;
+  --secondary-foreground: 220 33% 93%;
+  --muted: 219 30% 15%;
+  --muted-foreground: 217 19% 67%;
+  --accent: 19 89% 54%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 72% 58%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 219 28% 20%;
+  --input: 219 28% 24%;
+  --ring: 19 89% 54%;
+  --sidebar: 224 41% 3%;
+  --sidebar-foreground: 220 33% 93%;
+  --sidebar-accent: 222 28% 11%;
+  --sidebar-border: 222 24% 12%;
+  --brand-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 34px rgba(0, 0, 0, 0.35);
+}
+
+@media print {
+  .dark {
+    --background: 0 0% 100%;
+    --foreground: 217 57% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 217 57% 15%;
+    --primary: 218 70% 38%;
+    --muted: 220 35% 95%;
+    --muted-foreground: 218 17% 43%;
+    --border: 217 41% 90%;
+    --input: 217 35% 86%;
+  }
+}
+
+/* ---------- Type ---------- */
+body,
+body.font-sans,
+#app-shell .font-sans {
+  font-family: "Barlow", ui-sans-serif, system-ui, sans-serif;
+}
+
+#app-shell main h1,
+#app-shell main h2,
+.app-title,
+#flash-modal-title,
+#logout-modal-title {
+  font-family: "Oswald", "Barlow", sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+#app-shell main .text-2xl.font-semibold,
+#app-shell main .text-3xl.font-semibold,
+#app-shell main .text-3xl.font-bold,
+#app-shell main .text-4xl {
+  font-family: "Oswald", "Barlow", sans-serif;
+  letter-spacing: 0.01em;
+}
+
+#app-shell main .uppercase.tracking-wide,
+#app-shell main .uppercase.tracking-wider {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+/* ---------- Scroll progress ---------- */
+.app-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  width: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--brand-copper), #ffd0b5);
+  pointer-events: none;
+}
+
+/* ---------- Sidebar ---------- */
+#app-sidebar {
+  background-color: hsl(var(--sidebar));
+  background-image:
+    radial-gradient(ellipse 120% 40% at 0% 0%, rgba(242, 101, 34, 0.16), transparent 60%),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: auto, 32px 32px, 32px 32px;
+  box-shadow: 12px 0 30px rgba(5, 7, 12, 0.18);
+}
+
+#app-sidebar > div:first-child {
+  height: 4rem;
+}
+
+#app-sidebar > div:first-child img {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+.sidebar-brand-text {
+  font-family: "Oswald", sans-serif;
+  font-size: 1.15rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.16em !important;
+}
+
+.sidebar-brand-sub {
+  display: block;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+#app-sidebar nav {
+  padding-top: 1rem;
+}
+
+#app-sidebar .sidebar-link {
+  border-radius: 10px;
+  transition: background-color 0.2s, color 0.2s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s;
+}
+
+#app-sidebar .sidebar-link:not(.bg-accent):hover {
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateX(3px);
+}
+
+#app-sidebar .sidebar-link.bg-accent {
+  background: linear-gradient(100deg, var(--brand-copper), var(--brand-copper-2));
+  box-shadow: 0 10px 22px rgba(242, 101, 34, 0.32);
+}
+
+#app-sidebar .sidebar-link svg {
+  transition: transform 0.25s;
+}
+
+#app-sidebar .sidebar-link:hover svg {
+  transform: scale(1.08);
+}
+
+#app-sidebar .sidebar-badge {
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand-copper);
+}
+
+#app-sidebar .sidebar-link:not(.bg-accent) .sidebar-badge {
+  background: var(--brand-copper);
+  color: #fff;
+}
+
+/* ---------- Top bar ---------- */
+.app-topbar {
+  background: hsl(var(--card) / 0.86) !important;
+  box-shadow: 0 1px 0 hsl(var(--border)), 0 10px 24px rgba(5, 7, 12, 0.04) !important;
+}
+
+.app-topbar > div {
+  min-height: 4rem;
+}
+
+.app-title {
+  font-size: 1.2rem !important;
+}
+
+.app-topbar #sidebar-toggle,
+.app-topbar [data-theme-toggle] {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  transition: border-color 0.25s, color 0.25s, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.app-topbar #sidebar-toggle:hover,
+.app-topbar [data-theme-toggle]:hover {
+  border-color: var(--brand-copper);
+  color: var(--brand-copper);
+  background: hsl(var(--card));
+}
+
+.app-topbar [data-theme-toggle]:hover {
+  transform: rotate(18deg);
+}
+
+.app-user-chip {
+  border-radius: 999px !important;
+  padding: 0.35rem 0.85rem !important;
+  font-weight: 600 !important;
+}
+
+/* ---------- Cards ---------- */
+#app-shell main section.bg-card.shadow-soft,
+#app-shell main .rounded-lg.bg-card.shadow-soft {
+  border-radius: 16px;
+  box-shadow: var(--brand-shadow);
+}
+
+#app-shell main > section.bg-card:first-of-type {
+  border-top: 3px solid var(--brand-copper);
+}
+
+#app-shell main .grid > .rounded-lg.border.p-4,
+#app-shell main .grid > a.rounded-lg.border {
+  border-radius: 12px;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s, border-color 0.25s;
+}
+
+#app-shell main .grid > .rounded-lg.border.p-4:hover,
+#app-shell main .grid > a.rounded-lg.border:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--brand-shadow);
+}
+
+#app-shell main .grid > .rounded-lg.border.p-4 .text-2xl {
+  font-size: 1.9rem;
+  line-height: 1.15;
+}
+
+/* ---------- Buttons ---------- */
+#app-shell .min-h-\[40px\] {
+  border-radius: 999px;
+  font-weight: 600;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s;
+}
+
+#app-shell .min-h-\[40px\].bg-accent {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow: 0 8px 20px rgba(242, 101, 34, 0.26);
+}
+
+#app-shell .min-h-\[40px\].bg-accent::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.3) 50%, transparent 80%);
+  transform: translateX(-130%);
+  transition: transform 0.7s ease;
+}
+
+#app-shell .min-h-\[40px\].bg-accent:hover {
+  background: var(--brand-copper-2);
+  transform: translateY(-1px);
+}
+
+#app-shell .min-h-\[40px\].bg-accent:hover::after {
+  transform: translateX(130%);
+}
+
+#app-shell .min-h-\[40px\].border-input:hover {
+  border-color: var(--brand-copper);
+  color: var(--brand-copper);
+  background: hsl(var(--card));
+}
+
+/* ---------- Forms ---------- */
+#app-shell main input.rounded-md,
+#app-shell main select.rounded-md,
+#app-shell main textarea.rounded-md {
+  border-radius: 10px;
+}
+
+#app-shell main input:focus-visible,
+#app-shell main select:focus-visible,
+#app-shell main textarea:focus-visible {
+  border-color: var(--brand-copper);
+  --tw-ring-color: rgba(242, 101, 34, 0.35);
+}
+
+/* ---------- Tables ---------- */
+#app-shell main table:not(.form-table) thead th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+}
+
+#app-shell main table:not(.form-table) tbody tr {
+  transition: background-color 0.15s;
+}
+
+#app-shell main table:not(.form-table) tbody tr:hover {
+  background-color: hsl(var(--muted) / 0.6);
+}
+
+/* ---------- Modals ---------- */
+#flash-modal > .relative,
+#logout-modal .rounded-lg {
+  border-radius: 18px;
+  border-top: 3px solid var(--brand-copper);
+}
+
+/* ---------- Entrance motion ---------- */
+#app-shell main > section {
+  animation: dasw-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+#app-shell main > section:nth-of-type(2) { animation-delay: 0.06s; }
+#app-shell main > section:nth-of-type(3) { animation-delay: 0.12s; }
+#app-shell main > section:nth-of-type(4) { animation-delay: 0.18s; }
+#app-shell main > section:nth-of-type(n + 5) { animation-delay: 0.24s; }
+
+@keyframes dasw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app-shell main > section,
+  #app-sidebar .sidebar-link,
+  #app-shell .min-h-\[40px\] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  .app-progress,
+  #app-sidebar {
+    display: none !important;
+  }
+
+  #app-shell main > section {
+    animation: none !important;
+    box-shadow: none !important;
+  }
+}

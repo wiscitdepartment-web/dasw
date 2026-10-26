@@ -332,7 +332,7 @@ function render_header(string $title, ?array $user = null): void
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#1e3a8a">
+    <meta name="theme-color" content="#05070c">
     <?= theme_head_script() ?>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -344,7 +344,11 @@ function render_header(string $title, ?array $user = null): void
     <link rel="apple-touch-icon" href="<?= e(base_url('assets/icons/apple-touch-icon.png')) ?>">
     <link rel="icon" type="image/png" sizes="192x192" href="<?= e(base_url('assets/icons/icon-192.png')) ?>">
     <title><?= e($title) ?> · <?= e($appName) ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= e(asset_url('assets/css/app.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('assets/css/brand.css')) ?>">
     <style>
         #app-sidebar { transition: width .2s ease, transform .2s ease; }
         #app-shell { transition: padding-left .2s ease; }
@@ -391,7 +395,7 @@ function render_header(string $title, ?array $user = null): void
             <img src="<?= e(base_url('img/LOGO.png')) ?>"
                  alt="Warlen"
                  class="h-8 w-8 shrink-0 rounded-md object-contain">
-            <span class="sidebar-brand-text truncate text-sm font-semibold tracking-tight text-sidebar-foreground"><?= e($appName) ?></span>
+            <span class="sidebar-brand-text truncate text-sm font-semibold tracking-tight text-sidebar-foreground"><?= e($appName) ?><span class="sidebar-brand-sub">WARLEN · W.I.S.C.</span></span>
         </a>
     </div>
 
@@ -444,7 +448,8 @@ function render_header(string $title, ?array $user = null): void
 </aside>
 
 <div id="app-shell" class="flex min-h-screen flex-col">
-    <header class="sticky top-0 z-30 border-b border-border bg-card/95 text-card-foreground shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80">
+    <div class="app-progress" aria-hidden="true"></div>
+    <header class="app-topbar sticky top-0 z-30 border-b border-border bg-card/95 text-card-foreground shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80">
         <div class="flex items-center gap-3 px-3 py-2.5 sm:px-4">
             <button type="button"
                     id="sidebar-toggle"
@@ -457,10 +462,10 @@ function render_header(string $title, ?array $user = null): void
                 </svg>
             </button>
             <div class="min-w-0 flex-1">
-                <div class="truncate text-sm font-semibold tracking-tight text-foreground sm:text-base"><?= e($title) ?></div>
+                <div class="app-title truncate text-sm font-semibold tracking-tight text-foreground sm:text-base"><?= e($title) ?></div>
                 <div class="truncate text-xs text-muted-foreground md:hidden"><?= e($appName) ?></div>
             </div>
-            <span class="hidden max-w-[200px] truncate rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground sm:inline" title="<?= e($user['name'] . ' · ' . ucfirst((string) $user['role'])) ?>">
+            <span class="app-user-chip hidden max-w-[200px] truncate rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground sm:inline" title="<?= e($user['name'] . ' · ' . ucfirst((string) $user['role'])) ?>">
                 <?= e($user['name']) ?>
             </span>
             <?= theme_toggle_button() ?>
@@ -542,6 +547,16 @@ function render_header(string $title, ?array $user = null): void
 
         if (backdrop) {
             backdrop.addEventListener('click', function () { setMobileOpen(false); });
+        }
+
+        var progress = document.querySelector('.app-progress');
+        if (progress) {
+            var updateProgress = function () {
+                var max = document.documentElement.scrollHeight - window.innerHeight;
+                progress.style.width = (max > 0 ? Math.min(window.scrollY / max, 1) * 100 : 0) + '%';
+            };
+            updateProgress();
+            window.addEventListener('scroll', updateProgress, { passive: true });
         }
 
         window.addEventListener('resize', function () {
