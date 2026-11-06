@@ -12,15 +12,32 @@ function detect_app_env(): string
     if ($host === '' || PHP_SAPI === 'cli') {
         return 'local';
     }
+    // Drop :port so "192.168.1.10:80" still counts as this PC.
+    $hostname = preg_replace('/:\d+$/', '', $host) ?? $host;
     if (
-        str_contains($host, 'localhost')
-        || str_starts_with($host, '127.0.0.1')
-        || str_ends_with($host, '.local')
+        str_contains($hostname, 'localhost')
+        || $hostname === '::1'
+        || str_starts_with($hostname, '127.')
+        || str_ends_with($hostname, '.local')
+        || is_private_lan_host($hostname)
     ) {
         return 'local';
     }
 
     return 'live';
+}
+
+/** True for office/home addresses (10.x, 172.16–31.x, 192.168.x), so a laptop on the LAN still uses the local database. */
+function is_private_lan_host(string $hostname): bool
+{
+    if (filter_var($hostname, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+        return false;
+    }
+    return filter_var(
+        $hostname,
+        FILTER_VALIDATE_IP,
+        FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+    ) === false;
 }
 
 function app_config(): array
