@@ -1,8 +1,7 @@
 FROM php:8.2-apache
 
-# Install MySQL extension and enable SSL
-RUN docker-php-ext-install pdo pdo_mysql && \
-    a2enmod rewrite
+# Install MySQL extension
+RUN docker-php-ext-install pdo pdo_mysql
 
 # Set working directory
 WORKDIR /var/www/html
@@ -14,10 +13,10 @@ COPY . /var/www/html/
 RUN mkdir -p storage/chat_rate uploads/photos site/inquiries && \
     chown -R www-data:www-data /var/www/html/storage /var/www/html/uploads /var/www/html/site
 
-# Enable Apache mod_rewrite
-RUN echo "LoadModule rewrite_module modules/mod_rewrite.so" > /etc/apache2/mods-enabled/rewrite.load
+# Enable Apache mod_rewrite (already included in php:8.2-apache)
+RUN a2enmod rewrite
 
-# Configure Apache
+# Configure Apache to allow .htaccess overrides
 RUN sed -i 's/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
 
 # Expose port 80
