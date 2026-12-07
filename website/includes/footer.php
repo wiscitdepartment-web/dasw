@@ -98,6 +98,20 @@
       <p class="login-modal-hint">Employee accounts are managed by your administrator.</p>
     </div>
   </div>
+  <?php
+  $daswHelpers = dirname(__DIR__, 2) . '/includes/helpers.php';
+  $daswChatbot = dirname(__DIR__, 2) . '/includes/chatbot.php';
+  if (is_file($daswHelpers) && is_file($daswChatbot)) {
+      require_once $daswHelpers;
+      require_once $daswChatbot;
+      echo '<link rel="stylesheet" href="../assets/css/brand.css?v=' . (int) @filemtime(dirname(__DIR__, 2) . '/assets/css/brand.css') . '">';
+      render_chat_widget([
+          'api_url' => '../chat_api.php',
+          'csrf' => function_exists('csrf_token') ? csrf_token() : '',
+      ]);
+      echo '<script src="../assets/js/dasw-chat.js?v=' . (int) @filemtime(dirname(__DIR__, 2) . '/assets/js/dasw-chat.js') . '"></script>';
+  }
+  ?>
   <script src="assets/js/main.js?v=4"></script>
 </body>
 </html>

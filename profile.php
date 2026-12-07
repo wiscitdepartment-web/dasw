@@ -37,72 +37,90 @@ $isStaff = ($user['role'] ?? '') === 'staff';
 
 render_header('My profile', $user);
 ?>
-<section class="<?= e(ui_panel()) ?> mx-auto max-w-2xl">
-    <div class="<?= e(ui_card_header()) ?>">
-        <h1 class="<?= e(ui_card_title()) ?>">My profile</h1>
-        <p class="<?= e(ui_card_desc()) ?>">
-            <?= $isStaff
-                ? 'Add a clear photo of your face so HR and the Board can recognize you on the monitoring pages.'
-                : 'Your photo appears in the sidebar.' ?>
-        </p>
-    </div>
-
-    <div class="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
-        <div id="photo-preview-wrap" class="relative shrink-0">
-            <?= user_avatar($me, 'h-32 w-32 text-3xl') ?>
-            <img id="photo-preview" alt="Selected photo preview" class="hidden h-32 w-32 rounded-full bg-muted object-cover ring-2 ring-accent">
+<div class="dash pf">
+    <section class="dash-hero">
+        <div class="dash-hero-grid">
+            <div class="dash-hero-copy">
+                <p class="dash-kicker"><span class="dash-dot"></span>Account</p>
+                <h1>My <em>profile</em></h1>
+                <p class="dash-lede">
+                    <?= $isStaff
+                        ? 'Add a clear photo of your face so HR and the Board can recognize you on the monitoring pages.'
+                        : 'Your photo appears in the sidebar.' ?>
+                </p>
+            </div>
         </div>
-        <dl class="grid w-full grid-cols-2 gap-x-4 gap-y-3 text-sm">
-            <div class="col-span-2">
-                <dt class="text-xs text-muted-foreground">Name</dt>
-                <dd class="mt-0.5 text-base font-semibold text-foreground"><?= e((string) $me['name']) ?></dd>
-            </div>
-            <div>
-                <dt class="text-xs text-muted-foreground"><?= $isStaff ? 'Employee ID' : 'Username' ?></dt>
-                <dd class="mt-0.5 font-mono font-medium text-foreground"><?= e((string) $me['username']) ?></dd>
-            </div>
-            <div>
-                <dt class="text-xs text-muted-foreground">Position</dt>
-                <dd class="mt-0.5 font-medium text-foreground"><?= e(user_position($me)) ?></dd>
-            </div>
-            <div>
-                <dt class="text-xs text-muted-foreground">Department</dt>
-                <dd class="mt-0.5 font-medium text-foreground"><?= e((string) ($me['department_name'] ?? '—')) ?></dd>
-            </div>
-            <?php if (!empty($me['hired_on'])): ?>
+    </section>
+
+    <div class="dash-hazard"></div>
+
+    <div class="pf-wrap">
+        <section class="dash-panel">
+            <div class="dash-panel-head">
                 <div>
-                    <dt class="text-xs text-muted-foreground">Hire date</dt>
-                    <dd class="mt-0.5 font-medium text-foreground"><?= e(date('M j, Y', strtotime((string) $me['hired_on']))) ?></dd>
+                    <p class="dash-kicker"><span class="dash-dot"></span>Profile</p>
+                    <h2>Details</h2>
                 </div>
-            <?php endif; ?>
-            <div>
-                <dt class="text-xs text-muted-foreground">Using DASW since</dt>
-                <dd class="mt-0.5 font-medium text-foreground"><?= e(date('M j, Y', strtotime((string) $me['joined_on']))) ?></dd>
             </div>
-        </dl>
+
+            <div class="pf-photo-section">
+                <div id="photo-preview-wrap" class="relative shrink-0">
+                    <?= user_avatar($me, 'h-32 w-32 text-3xl') ?>
+                    <img id="photo-preview" alt="Selected photo preview" class="hidden h-32 w-32 rounded-full bg-muted object-cover ring-2 ring-accent">
+                </div>
+                <dl class="pf-details">
+                    <div class="pf-name">
+                        <dt>Name</dt>
+                        <dd><?= e((string) $me['name']) ?></dd>
+                    </div>
+                    <div>
+                        <dt><?= $isStaff ? 'Employee ID' : 'Username' ?></dt>
+                        <dd class="pf-username"><?= e((string) $me['username']) ?></dd>
+                    </div>
+                    <div>
+                        <dt>Position</dt>
+                        <dd><?= e(user_position($me)) ?></dd>
+                    </div>
+                    <div>
+                        <dt>Department</dt>
+                        <dd><?= e((string) ($me['department_name'] ?? '—')) ?></dd>
+                    </div>
+                    <?php if (!empty($me['hired_on'])): ?>
+                        <div>
+                            <dt>Hire date</dt>
+                            <dd><?= e(date('M j, Y', strtotime((string) $me['hired_on']))) ?></dd>
+                        </div>
+                    <?php endif; ?>
+                    <div>
+                        <dt>Using DASW since</dt>
+                        <dd><?= e(date('M j, Y', strtotime((string) $me['joined_on']))) ?></dd>
+                    </div>
+                </dl>
+            </div>
+
+            <form method="post" enctype="multipart/form-data" class="pf-upload-box">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="upload">
+                <label class="<?= e(ui_label()) ?>" for="photo-input"><?= $hasPhoto ? 'Change photo' : 'Upload photo' ?></label>
+                <input id="photo-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required
+                       class="mt-2 block w-full text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-accent file:px-4 file:py-2 file:text-sm file:font-medium file:text-accent-foreground hover:file:bg-accent/90">
+                <p class="pf-upload-hint">JPG, PNG, or WebP up to 5 MB. Use a front-facing photo with your face centered; it is cropped to a square.</p>
+                <p id="photo-error" class="pf-error hidden" role="alert"></p>
+                <div class="mt-4">
+                    <button class="dash-btn dash-btn-primary" type="submit">Save photo</button>
+                </div>
+            </form>
+
+            <?php if ($hasPhoto): ?>
+                <form method="post" class="mt-3" onsubmit="return confirm('Remove your photo?');">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="remove">
+                    <button class="dash-btn dash-btn-secondary dept-del" type="submit">Remove photo</button>
+                </form>
+            <?php endif; ?>
+        </section>
     </div>
-
-    <form method="post" enctype="multipart/form-data" class="mt-6 rounded-lg border border-border bg-muted/40 p-4">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="upload">
-        <label class="<?= e(ui_label()) ?>" for="photo-input"><?= $hasPhoto ? 'Change photo' : 'Upload photo' ?></label>
-        <input id="photo-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required
-               class="mt-2 block w-full text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-accent file:px-4 file:py-2 file:text-sm file:font-medium file:text-accent-foreground hover:file:bg-accent/90">
-        <p class="mt-2 text-xs text-muted-foreground">JPG, PNG, or WebP up to 5 MB. Use a front-facing photo with your face centered; it is cropped to a square.</p>
-        <p id="photo-error" class="mt-2 hidden text-sm text-destructive" role="alert"></p>
-        <div class="mt-4 flex flex-col gap-2 sm:flex-row">
-            <button class="<?= e(ui_btn()) ?>" type="submit">Save photo</button>
-        </div>
-    </form>
-
-    <?php if ($hasPhoto): ?>
-        <form method="post" class="mt-3" onsubmit="return confirm('Remove your photo?');">
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="remove">
-            <button class="<?= e(ui_btn('link')) ?> text-destructive" type="submit">Remove photo</button>
-        </form>
-    <?php endif; ?>
-</section>
+</div>
 <script>
 (function () {
     var input = document.getElementById('photo-input');
@@ -130,4 +148,5 @@ render_header('My profile', $user);
     });
 })();
 </script>
+</div>
 <?php render_footer(); ?>

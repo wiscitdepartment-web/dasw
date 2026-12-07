@@ -174,8 +174,7 @@ if ($afternoon):
                 el.readOnly = true;
                 el.tabIndex = -1;
                 el.placeholder = 'Morning — not part of a half-day';
-                el.style.background = '#e5e7eb';
-                el.style.cursor = 'not-allowed';
+                el.classList.add('is-locked');
             });
         });
     });

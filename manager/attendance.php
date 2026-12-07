@@ -263,199 +263,248 @@ $exportQs = http_build_query(array_filter([
     'department_id' => $departmentId > 0 ? $departmentId : null,
 ], static fn($v) => $v !== null && $v !== '' && $v !== 0));
 
+function att_pill(string $variant, string $text): string
+{
+    return '<span class="dash-pill dash-pill--' . e($variant) . '">' . e($text) . '</span>';
+}
+
+function att_status_variant(string $status): string
+{
+    return match ($status) {
+        'present' => 'ok',
+        'absent' => 'bad',
+        'half_day', 'pending', 'due' => 'warn',
+        default => 'muted',
+    };
+}
+
 render_header('Attendance', $user);
 ?>
-<section class="<?= e(ui_panel()) ?>">
-    <h1 class="text-2xl font-semibold tracking-tight text-foreground">Attendance board</h1>
-    <p class="mt-1 text-sm text-muted-foreground">Present = Advance submitted before deadline. Export can cover a date range (max 31 days).<?= $canEditAttendance ? '' : ' View only — HR records attendance changes.' ?></p>
-    <form method="get" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 xl:items-end">
-        <label class="<?= e(ui_label()) ?>">Board date
-            <input class="<?= e(ui_input()) ?>" type="date" name="date" value="<?= e($date) ?>">
-        </label>
-        <label class="<?= e(ui_label()) ?>">Export from
-            <input class="<?= e(ui_input()) ?>" type="date" name="from" value="<?= e($exportFrom) ?>">
-        </label>
-        <label class="<?= e(ui_label()) ?>">Export to
-            <input class="<?= e(ui_input()) ?>" type="date" name="to" value="<?= e($exportTo) ?>">
-        </label>
-        <label class="<?= e(ui_label()) ?>">Department
-            <select class="<?= e(ui_input()) ?>" name="department_id">
-                <option value="0">All departments</option>
-                <?php foreach ($departments as $dept): ?>
-                    <option value="<?= (int) $dept['id'] ?>" <?= $departmentId === (int) $dept['id'] ? 'selected' : '' ?>>
-                        <?= e($dept['name']) ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <label class="<?= e(ui_label()) ?>">Search
-            <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, employee ID, or position">
-        </label>
-        <label class="<?= e(ui_label()) ?>">Status
-            <select class="<?= e(ui_input()) ?>" name="status">
-                <option value="all" <?= $statusFilter === 'all' ? 'selected' : '' ?>>All</option>
-                <?php foreach ($statusLabels as $key => $label): ?>
-                    <option value="<?= e($key) ?>" <?= $statusFilter === $key ? 'selected' : '' ?>><?= e($label) ?></option>
-                <?php endforeach; ?>
-                <option value="pending" <?= $statusFilter === 'pending' ? 'selected' : '' ?>>Pending</option>
-            </select>
-        </label>
-        <div class="grid grid-cols-2 gap-2 xl:col-span-6 sm:max-w-xs">
-            <button class="<?= e(ui_btn()) ?>" type="submit">Filter</button>
-            <a class="<?= e(ui_btn('secondary')) ?>" href="<?= e(base_url('manager/export.php?' . $exportQs)) ?>">Export CSV</a>
+<div class="dash att">
+    <section class="dash-hero">
+        <div class="dash-hero-grid">
+            <div class="dash-hero-copy">
+                <p class="dash-kicker"><span class="dash-dot"></span>HR attendance<?= $canEditAttendance ? '' : ' · View only' ?> · <?= e($date) ?></p>
+                <h1>Attendance <em>board</em></h1>
+                <p class="dash-lede">Present = Advance submitted before deadline. Export can cover a date range (max 31 days).<?= $canEditAttendance ? '' : ' HR records attendance changes.' ?></p>
+            </div>
+            <aside class="dash-hero-card">
+                <p class="dash-hero-card-label">Board date</p>
+                <strong><?= e($date) ?></strong>
+                <p><?= e(number_format($total)) ?> staff listed<?= $statusFilter !== 'all' ? ' · filtered' : '' ?></p>
+            </aside>
         </div>
-    </form>
-    <div class="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-        <div class="rounded-lg border border-primary/20 bg-primary/5 p-3 sm:p-4">
-            <div class="text-[10px] font-medium uppercase text-primary sm:text-xs">Present</div>
-            <div class="mt-1 text-xl font-semibold text-primary sm:text-2xl"><?= e($fmtHalf($present)) ?></div>
+    </section>
+
+    <div class="dash-hazard"></div>
+
+    <section class="dash-stats" aria-label="Attendance summary">
+        <div class="dash-stat dash-stat--present">
+            <span>Present</span>
+            <strong><?= e($fmtHalf($present)) ?></strong>
         </div>
-        <div class="rounded-lg border border-destructive/20 bg-destructive/5 p-3 sm:p-4">
-            <div class="text-[10px] font-medium uppercase text-destructive sm:text-xs">Absent</div>
-            <div class="mt-1 text-xl font-semibold text-destructive sm:text-2xl"><?= e($fmtHalf($absent)) ?></div>
+        <div class="dash-stat dash-stat--absent">
+            <span>Absent</span>
+            <strong><?= e($fmtHalf($absent)) ?></strong>
         </div>
-        <div class="rounded-lg border border-border bg-muted/50 p-3 sm:p-4">
-            <div class="text-[10px] font-medium uppercase text-muted-foreground sm:text-xs">Leave / Sick</div>
-            <div class="mt-1 text-xl font-semibold text-foreground sm:text-2xl"><?= $excused ?></div>
+        <div class="dash-stat">
+            <span>Leave / Sick</span>
+            <strong><?= $excused ?></strong>
         </div>
-        <div class="rounded-lg border border-amber-300 bg-amber-50 p-3 sm:p-4">
-            <div class="text-[10px] font-medium uppercase text-amber-800 sm:text-xs">Pending</div>
-            <div class="mt-1 text-xl font-semibold text-amber-950 sm:text-2xl"><?= $pending ?></div>
+        <div class="dash-stat dash-stat--warn">
+            <span>Pending</span>
+            <strong><?= $pending ?></strong>
         </div>
-    </div>
-</section>
-<?php if ($editTarget): ?>
-<section class="<?= e(ui_panel()) ?>">
-    <h2 class="text-lg font-semibold tracking-tight text-foreground">Edit attendance — <?= e($editTarget['name']) ?> · <?= e($date) ?></h2>
-    <?php if ($editTarget['report_id']): ?>
-        <?= ui_alert('info', '', 'This day is <strong>Present</strong> because an Advance report was submitted. The submission-derived record is the source of truth — edit leave/sick/absent only on days without a submitted Advance.', 'mt-2') ?>
-    <?php else: ?>
-        <form method="post" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
-            <?= csrf_field() ?>
-            <input type="hidden" name="edit_user_id" value="<?= (int) $editTarget['id'] ?>">
-            <input type="hidden" name="edit_date" value="<?= e($date) ?>">
-            <label class="<?= e(ui_label()) ?>">Status
-                <select class="<?= e(ui_input()) ?>" name="edit_status">
-                    <?php foreach ($statusLabels as $key => $label): ?>
-                        <option value="<?= e($key) ?>" <?= $editTarget['att_status'] === $key ? 'selected' : '' ?>><?= e($label) ?></option>
+    </section>
+
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>Filters</p>
+                <h2>Board controls</h2>
+            </div>
+        </div>
+        <form method="get" class="att-filters">
+            <label class="<?= e(ui_label()) ?>">Board date
+                <input class="<?= e(ui_input()) ?>" type="date" name="date" value="<?= e($date) ?>">
+            </label>
+            <label class="<?= e(ui_label()) ?>">Export from
+                <input class="<?= e(ui_input()) ?>" type="date" name="from" value="<?= e($exportFrom) ?>">
+            </label>
+            <label class="<?= e(ui_label()) ?>">Export to
+                <input class="<?= e(ui_input()) ?>" type="date" name="to" value="<?= e($exportTo) ?>">
+            </label>
+            <label class="<?= e(ui_label()) ?>">Department
+                <select class="<?= e(ui_input()) ?>" name="department_id">
+                    <option value="0">All departments</option>
+                    <?php foreach ($departments as $dept): ?>
+                        <option value="<?= (int) $dept['id'] ?>" <?= $departmentId === (int) $dept['id'] ? 'selected' : '' ?>><?= e($dept['name']) ?></option>
                     <?php endforeach; ?>
-                    <option value="reset" <?= $editTarget['att_status'] === null || $editTarget['att_status'] === '' ? 'selected' : '' ?>>Reset to pending</option>
                 </select>
             </label>
-            <label class="<?= e(ui_label()) ?> sm:col-span-2 lg:col-span-3">Reason (optional, max 200 chars)
-                <input class="<?= e(ui_input()) ?>" type="text" name="edit_note" maxlength="200"
-                       value="<?= e((string) ($editTarget['att_note'] ?? '')) ?>"
-                       placeholder="e.g. Filed leave yesterday, approved by HR">
+            <label class="<?= e(ui_label()) ?>">Search
+                <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, employee ID, or position">
             </label>
-            <div class="flex gap-2 sm:col-span-2 lg:col-span-5">
-                <button class="<?= e(ui_btn()) ?>" type="submit">Save</button>
-                <a class="<?= e(ui_btn('secondary')) ?>" href="<?= e(base_url('manager/attendance.php?date=' . urlencode($date))) ?>">Cancel</a>
+            <label class="<?= e(ui_label()) ?>">Status
+                <select class="<?= e(ui_input()) ?>" name="status">
+                    <option value="all" <?= $statusFilter === 'all' ? 'selected' : '' ?>>All</option>
+                    <?php foreach ($statusLabels as $key => $label): ?>
+                        <option value="<?= e($key) ?>" <?= $statusFilter === $key ? 'selected' : '' ?>><?= e($label) ?></option>
+                    <?php endforeach; ?>
+                    <option value="pending" <?= $statusFilter === 'pending' ? 'selected' : '' ?>>Pending</option>
+                </select>
+            </label>
+            <div class="att-filter-actions">
+                <button class="dash-btn dash-btn-primary" type="submit">Filter</button>
+                <a class="dash-btn dash-btn-secondary" href="<?= e(base_url('manager/export.php?' . $exportQs)) ?>">Export CSV</a>
             </div>
         </form>
-    <?php endif; ?>
-    <?php
-    $editFlags = fetch_attendance_day_flags((int) $editTarget['id'], $date);
-    ?>
-    <form method="post" class="mt-4 rounded-lg border border-border bg-muted/50 p-4">
-        <?= csrf_field() ?>
-        <input type="hidden" name="flag_user_id" value="<?= (int) $editTarget['id'] ?>">
-        <input type="hidden" name="flag_date" value="<?= e($date) ?>">
-        <div class="flex flex-wrap items-center gap-4">
-            <span class="text-sm font-medium text-foreground">Overtime / undertime flags:</span>
-            <label class="inline-flex items-center gap-2 text-sm font-medium text-foreground">
-                <input type="checkbox" name="flag_overtime" value="1" class="h-4 w-4 rounded border-input text-primary focus:ring-ring" <?= !empty($editFlags['overtime']) ? 'checked' : '' ?>>
-                Overtime
-            </label>
-            <label class="inline-flex items-center gap-2 text-sm font-medium text-foreground">
-                <input type="checkbox" name="flag_undertime" value="1" class="h-4 w-4 rounded border-input text-primary focus:ring-ring" <?= !empty($editFlags['undertime']) ? 'checked' : '' ?>>
-                Undertime
-            </label>
-            <label class="min-w-[180px] flex-1">
-                <span class="sr-only">Flag note</span>
-                <input class="<?= e(ui_input()) ?>" type="text" name="flag_note" maxlength="200"
-                       value="<?= e((string) ($editFlags['note'] ?? '')) ?>"
-                       placeholder="Flag note (optional)">
-            </label>
-            <button class="<?= e(ui_btn('secondary')) ?>" type="submit">Save flags</button>
-        </div>
-    </form>
-</section>
-<?php endif; ?>
-<section class="<?= e(ui_panel()) ?>">
-    <?php if (!$rows): ?>
-        <?= $emptyHtml ?>
-    <?php else: ?>
-    <div class="space-y-3 md:hidden">
-        <?php foreach ($rows as $row): ?>
-            <article class="rounded-lg border border-border bg-muted/50 p-3">
-                <div class="flex items-start justify-between gap-2">
-                    <div class="flex items-center gap-3">
-                        <?= user_avatar($row, 'h-10 w-10 text-xs') ?>
-                        <div>
-                            <a class="font-semibold text-foreground hover:underline" href="<?= e(base_url('manager/employees.php?' . http_build_query(['id' => (int) $row['id'], 'day' => $date, 'month' => substr($date, 0, 7)]))) ?>#day"><?= e($row['name']) ?></a>
-                            <div class="text-xs text-muted-foreground"><?= e($row['department_name'] ?? '—') ?></div>
-                        </div>
-                    </div>
-                    <?php if ($row['attendance_status']): ?>
-                        <?= ui_pill($row['attendance_status'], $statusLabels[$row['attendance_status']] ?? $row['attendance_status']) ?>
-                    <?php else: ?>
-                        <?= ui_pill('due', 'pending') ?>
-                    <?php endif; ?>
-                </div>
-                <?php if ($row['attendance_note']): ?>
-                    <p class="mt-1 text-xs italic text-muted-foreground"><?= e($row['attendance_note']) ?></p>
-                <?php endif; ?>
-                <div class="mt-3 grid grid-cols-2 gap-2 text-sm">
-                    <div><span class="text-xs text-muted-foreground">Advance</span><div class="font-medium"><?= e($row['advance_at'] ? substr((string) $row['advance_at'], 11, 5) : '—') ?></div></div>
-                    <div><span class="text-xs text-muted-foreground">Attendance</span><div class="font-medium"><?= $row['attendance_status'] ? e($statusLabels[$row['attendance_status']] ?? $row['attendance_status']) : 'pending' ?></div></div>
-                </div>
-                <div class="mt-3 flex items-center gap-4">
-                    <?php if ($canEditAttendance && !$row['report_id'] && $date <= $today): ?>
-                        <a class="inline-flex min-h-[40px] items-center font-medium text-muted-foreground" href="<?= e(base_url('manager/attendance.php?' . http_build_query(array_filter(['date' => $date, 'edit' => (int) $row['id'], 'department_id' => $departmentId > 0 ? $departmentId : null, 'q' => $q !== '' ? $q : null, 'status' => $statusFilter !== 'all' ? $statusFilter : null], static fn($v) => $v !== null)))) ?>">Edit</a>
-                    <?php endif; ?>
-                </div>
-            </article>
-        <?php endforeach; ?>
-    </div>
+    </section>
 
-    <div class="hidden overflow-x-auto rounded-lg border border-border md:block">
-        <table class="w-full min-w-[800px] border-collapse">
-            <thead>
-                <tr>
-                    <th class="<?= e(ui_th()) ?> sticky top-0">Staff</th>
-                    <th class="<?= e(ui_th()) ?> sticky top-0">Department</th>
-                    <th class="<?= e(ui_th()) ?> sticky top-0">Attendance</th>
-                    <th class="<?= e(ui_th()) ?> sticky top-0">Advance</th>
-                    <th class="<?= e(ui_th()) ?> sticky top-0"></th>
-                </tr>
-            </thead>
-            <tbody>
-            <?php foreach ($rows as $row): ?>
-                <tr class="odd:bg-white even:bg-muted/50/60">
-                    <td class="<?= e(ui_td()) ?> font-medium"><a class="flex items-center gap-3 hover:underline" href="<?= e(base_url('manager/employees.php?' . http_build_query(['id' => (int) $row['id'], 'day' => $date, 'month' => substr($date, 0, 7)]))) ?>#day"><?= user_avatar($row, 'h-9 w-9 text-xs') ?><span><?= e($row['name']) ?></span></a></td>
-                    <td class="<?= e(ui_td()) ?>"><?= e($row['department_name'] ?? '—') ?></td>
-                    <td class="<?= e(ui_td()) ?>">
-                        <?php if ($row['attendance_status']): ?>
-                            <?= ui_pill($row['attendance_status'], $statusLabels[$row['attendance_status']] ?? $row['attendance_status']) ?>
-                            <?php if ($row['attendance_note']): ?>
-                                <div class="mt-1 max-w-[180px] truncate text-xs italic text-muted-foreground" title="<?= e($row['attendance_note']) ?>"><?= e($row['attendance_note']) ?></div>
-                            <?php endif; ?>
-                        <?php else: ?>
-                            <?= ui_pill('due', 'pending') ?>
-                        <?php endif; ?>
-                    </td>
-                    <td class="<?= e(ui_td()) ?>"><?= e($row['advance_at'] ? substr((string) $row['advance_at'], 11, 5) : '—') ?></td>
-                    <td class="<?= e(ui_td()) ?>">
-                        <?php if ($canEditAttendance && !$row['report_id'] && $date <= $today): ?>
-                            <a class="font-medium text-muted-foreground hover:text-foreground" href="<?= e(base_url('manager/attendance.php?' . http_build_query(array_filter(['date' => $date, 'edit' => (int) $row['id'], 'department_id' => $departmentId > 0 ? $departmentId : null, 'q' => $q !== '' ? $q : null, 'status' => $statusFilter !== 'all' ? $statusFilter : null], static fn($v) => $v !== null)))) ?>">Edit</a>
-                        <?php endif; ?>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-    <?php render_pagination('manager/attendance.php', $pager, $queryExtra, 'Attendance pagination'); ?>
+    <?php if ($editTarget): ?>
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>Edit attendance</p>
+                <h2><?= e($editTarget['name']) ?> · <?= e($date) ?></h2>
+            </div>
+        </div>
+        <?php if ($editTarget['report_id']): ?>
+            <p class="att-note">This day is <strong>Present</strong> because an Advance report was submitted. The submission-derived record is the source of truth — edit leave/sick/absent only on days without a submitted Advance.</p>
+        <?php else: ?>
+            <form method="post" class="att-form">
+                <?= csrf_field() ?>
+                <input type="hidden" name="edit_user_id" value="<?= (int) $editTarget['id'] ?>">
+                <input type="hidden" name="edit_date" value="<?= e($date) ?>">
+                <label class="<?= e(ui_label()) ?>">Status
+                    <select class="<?= e(ui_input()) ?>" name="edit_status">
+                        <?php foreach ($statusLabels as $key => $label): ?>
+                            <option value="<?= e($key) ?>" <?= $editTarget['att_status'] === $key ? 'selected' : '' ?>><?= e($label) ?></option>
+                        <?php endforeach; ?>
+                        <option value="reset" <?= $editTarget['att_status'] === null || $editTarget['att_status'] === '' ? 'selected' : '' ?>>Reset to pending</option>
+                    </select>
+                </label>
+                <label class="<?= e(ui_label()) ?> att-span-2 att-lg-span-3">Reason (optional, max 200 chars)
+                    <input class="<?= e(ui_input()) ?>" type="text" name="edit_note" maxlength="200"
+                           value="<?= e((string) ($editTarget['att_note'] ?? '')) ?>"
+                           placeholder="e.g. Filed leave yesterday, approved by HR">
+                </label>
+                <div class="att-span-2 att-lg-span-5">
+                    <button class="dash-btn dash-btn-primary" type="submit">Save</button>
+                    <a class="dash-btn dash-btn-secondary" href="<?= e(base_url('manager/attendance.php?date=' . urlencode($date))) ?>">Cancel</a>
+                </div>
+            </form>
+        <?php endif; ?>
+        <?php
+        $editFlags = fetch_attendance_day_flags((int) $editTarget['id'], $date);
+        ?>
+        <form method="post" class="att-flags">
+            <?= csrf_field() ?>
+            <input type="hidden" name="flag_user_id" value="<?= (int) $editTarget['id'] ?>">
+            <input type="hidden" name="flag_date" value="<?= e($date) ?>">
+            <div class="att-flags-row">
+                <span class="att-flags-title">Overtime / undertime flags</span>
+                <label class="att-check">
+                    <input type="checkbox" name="flag_overtime" value="1" <?= !empty($editFlags['overtime']) ? 'checked' : '' ?>>
+                    Overtime
+                </label>
+                <label class="att-check">
+                    <input type="checkbox" name="flag_undertime" value="1" <?= !empty($editFlags['undertime']) ? 'checked' : '' ?>>
+                    Undertime
+                </label>
+                <label class="att-flag-note">
+                    <span class="sr-only">Flag note</span>
+                    <input class="<?= e(ui_input()) ?>" type="text" name="flag_note" maxlength="200"
+                           value="<?= e((string) ($editFlags['note'] ?? '')) ?>"
+                           placeholder="Flag note (optional)">
+                </label>
+                <button class="dash-btn dash-btn-secondary" type="submit">Save flags</button>
+            </div>
+        </form>
+    </section>
     <?php endif; ?>
-</section>
+
+    <section class="dash-panel">
+        <?php if (!$rows): ?>
+            <?= $emptyHtml ?>
+        <?php else: ?>
+        <div class="att-list-mobile">
+            <?php foreach ($rows as $row): ?>
+                <article class="att-card">
+                    <div class="att-card-head">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <?= user_avatar($row, 'h-10 w-10 text-xs') ?>
+                            <div class="min-w-0">
+                                <a class="att-card-name" href="<?= e(base_url('manager/employees.php?' . http_build_query(['id' => (int) $row['id'], 'day' => $date, 'month' => substr($date, 0, 7)]))) ?>#day"><?= e($row['name']) ?></a>
+                                <div class="att-card-sub"><?= e($row['department_name'] ?? '—') ?></div>
+                            </div>
+                        </div>
+                        <?php if ($row['attendance_status']): ?>
+                            <?= att_pill(att_status_variant($row['attendance_status']), $statusLabels[$row['attendance_status']] ?? $row['attendance_status']) ?>
+                        <?php else: ?>
+                            <?= att_pill('warn', 'Pending') ?>
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($row['attendance_note']): ?>
+                        <p class="att-note"><?= e($row['attendance_note']) ?></p>
+                    <?php endif; ?>
+                    <div class="att-card-info">
+                        <div><span>Advance</span><strong><?= e($row['advance_at'] ? substr((string) $row['advance_at'], 11, 5) : '—') ?></strong></div>
+                        <div><span>Attendance</span><strong><?= $row['attendance_status'] ? e($statusLabels[$row['attendance_status']] ?? $row['attendance_status']) : 'Pending' ?></strong></div>
+                    </div>
+                    <?php if ($canEditAttendance && !$row['report_id'] && $date <= $today): ?>
+                        <div class="att-card-actions">
+                            <a class="dash-link" href="<?= e(base_url('manager/attendance.php?' . http_build_query(array_filter(['date' => $date, 'edit' => (int) $row['id'], 'department_id' => $departmentId > 0 ? $departmentId : null, 'q' => $q !== '' ? $q : null, 'status' => $statusFilter !== 'all' ? $statusFilter : null], static fn($v) => $v !== null)))) ?>">Edit</a>
+                        </div>
+                    <?php endif; ?>
+                </article>
+            <?php endforeach; ?>
+        </div>
+
+        <div class="att-table-wrap">
+            <table class="emp-table att-table">
+                <thead>
+                    <tr>
+                        <th>Staff</th>
+                        <th>Department</th>
+                        <th>Attendance</th>
+                        <th>Advance</th>
+                        <th><span class="sr-only">Edit</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($rows as $row): ?>
+                    <tr>
+                        <td>
+                            <a class="flex items-center gap-3" href="<?= e(base_url('manager/employees.php?' . http_build_query(['id' => (int) $row['id'], 'day' => $date, 'month' => substr($date, 0, 7)]))) ?>#day">">
+                                <?= user_avatar($row, 'h-9 w-9 text-xs') ?>
+                                <span class="font-medium text-foreground hover:underline"><?= e($row['name']) ?></span>
+                            </a>
+                        </td>
+                        <td><?= e($row['department_name'] ?? '—') ?></td>
+                        <td>
+                            <?php if ($row['attendance_status']): ?>
+                                <?= att_pill(att_status_variant($row['attendance_status']), $statusLabels[$row['attendance_status']] ?? $row['attendance_status']) ?>
+                                <?php if ($row['attendance_note']): ?>
+                                    <div class="att-note" title="<?= e($row['attendance_note']) ?>"><?= e($row['attendance_note']) ?></div>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <?= att_pill('warn', 'Pending') ?>
+                            <?php endif; ?>
+                        </td>
+                        <td><?= e($row['advance_at'] ? substr((string) $row['advance_at'], 11, 5) : '—') ?></td>
+                        <td class="text-right">
+                            <?php if ($canEditAttendance && !$row['report_id'] && $date <= $today): ?>
+                                <a class="dash-link" href="<?= e(base_url('manager/attendance.php?' . http_build_query(array_filter(['date' => $date, 'edit' => (int) $row['id'], 'department_id' => $departmentId > 0 ? $departmentId : null, 'q' => $q !== '' ? $q : null, 'status' => $statusFilter !== 'all' ? $statusFilter : null], static fn($v) => $v !== null)))) ?>">Edit</a>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php render_pagination('manager/attendance.php', $pager, $queryExtra, 'Attendance pagination'); ?>
+        <?php endif; ?>
+    </section>
+</div>
 <?php render_footer(); ?>

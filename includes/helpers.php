@@ -408,16 +408,26 @@ function clear_login_failures(string $username, string $ip): void
     }
 }
 
-/** URL-safe-ish random temporary password (12 chars, no ambiguous glyphs). */
+/** Temporary password: 3 capital letters then 3 digits (e.g. KMP472). */
 function generate_temp_password(): string
 {
-    $alphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    $max = strlen($alphabet) - 1;
+    // Skip O/I/0/1 to avoid mix-ups when reading aloud.
+    $letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    $digits = '23456789';
     $out = '';
-    for ($i = 0; $i < 12; $i++) {
-        $out .= $alphabet[random_int(0, $max)];
+    for ($i = 0; $i < 3; $i++) {
+        $out .= $letters[random_int(0, strlen($letters) - 1)];
+    }
+    for ($i = 0; $i < 3; $i++) {
+        $out .= $digits[random_int(0, strlen($digits) - 1)];
     }
     return $out;
+}
+
+/** True when password is 3 A–Z letters + 3 digits (temp-password format). */
+function is_temp_password_format(string $password): bool
+{
+    return (bool) preg_match('/^[A-Z]{3}[0-9]{3}$/', $password);
 }
 
 /**
@@ -2196,14 +2206,17 @@ function current_user(): ?array
 /** @return string|null Error message, or null if OK */
 function validate_new_password(string $password, string $confirm): ?string
 {
+    if ($password !== $confirm) {
+        return 'New password and confirmation do not match.';
+    }
+    if (is_temp_password_format($password)) {
+        return null;
+    }
     if (strlen($password) < 8) {
-        return 'Password must be at least 8 characters.';
+        return 'Password must be at least 8 characters, or 3 capital letters + 3 numbers (e.g. KMP472).';
     }
     if (strlen($password) > 72) {
         return 'Password must be 72 characters or fewer.';
-    }
-    if ($password !== $confirm) {
-        return 'New password and confirmation do not match.';
     }
     return null;
 }

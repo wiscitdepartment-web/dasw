@@ -32,6 +32,11 @@ return [
         ],
         'app_name' => 'DASW',
         'base_path' => '/DASW',
+        // Ask Warlen (company profile). Free Groq key: https://console.groq.com/keys
+        // Works on InfinityFree via HTTPS. Leave chat_api_key empty → “Chat unavailable”.
+        'chat_provider' => 'groq',
+        'chat_api_key' => '',
+        'chat_model' => 'openai/gpt-oss-20b',
     ],
 
     'live' => [
@@ -45,5 +50,8 @@ return [
         ],
         'app_name' => 'DASW',
         'base_path' => '',
+        'chat_provider' => 'groq',
+        'chat_api_key' => '',
+        'chat_model' => 'openai/gpt-oss-20b',
     ],
 ];

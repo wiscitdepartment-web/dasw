@@ -768,9 +768,14 @@ try {
 })();
 </script>
 <?php endif; ?>
+<?php
+require_once __DIR__ . '/chatbot.php';
+render_chat_widget();
+?>
 <script src="<?= e(base_url('assets/js/pwa.js')) ?>"></script>
 <script src="<?= e(base_url('assets/js/password-toggle.js')) ?>"></script>
 <script src="<?= e(asset_url('assets/js/theme.js')) ?>"></script>
+<script src="<?= e(asset_url('assets/js/dasw-chat.js')) ?>"></script>
 </body>
 </html>
 <?php
@@ -860,38 +865,62 @@ function qf_sheet_styles(): void
 {
     ?>
     <style>
-        .qf-form .qf-sheet { background: #DCE6F7; border: 1px solid #17458f; padding: 14px; }
+        .qf-form {
+            --qf-ink: #17458f;
+            --qf-ink-body: #0f172a;
+            --qf-sheet: #DCE6F7;
+            --qf-paper: #ffffff;
+            --qf-titlebar: #C6E0B4;
+            --qf-head: #FFF2CC;
+            --qf-note: #EAF0FB;
+            --qf-tag: #ef7d1a;
+            --qf-focus: #f97316;
+            --qf-locked: #e5e7eb;
+        }
+        .dark .qf-form {
+            --qf-ink: #8eb6ff;
+            --qf-ink-body: hsl(var(--foreground));
+            --qf-sheet: hsl(219 33% 14%);
+            --qf-paper: hsl(var(--card));
+            --qf-titlebar: hsl(142 25% 18%);
+            --qf-head: hsl(45 40% 18%);
+            --qf-note: hsl(219 28% 16%);
+            --qf-tag: #ff7a38;
+            --qf-focus: #ff7a38;
+            --qf-locked: hsl(var(--muted));
+        }
+        .qf-form .qf-sheet { background: var(--qf-sheet); border: 1px solid var(--qf-ink); padding: 14px; }
         .qf-form .qf-header { display: flex; align-items: center; justify-content: center; gap: 12px; }
         .qf-form .qf-emblem { width: 64px; height: 50px; overflow: hidden; flex: none; }
         .qf-form .qf-emblem img { width: 64px; height: auto; display: block; }
-        .qf-form .qf-company-name { color: #17458f; font-weight: 800; font-size: 20px; line-height: 1.05; letter-spacing: 0.02em; }
-        .qf-form .qf-company-tag { color: #ef7d1a; font-weight: 800; font-size: 16px; line-height: 1.15; letter-spacing: 0.02em; }
-        .qf-form .qf-titlebar { margin-top: 10px; background: #C6E0B4; padding: 6px 8px; text-align: center; border: 1px solid #17458f; }
-        .qf-form .qf-title { color: #17458f; font-weight: 800; font-size: 15px; letter-spacing: 0.03em; }
-        .qf-form .qf-subtitle { color: #17458f; font-weight: 700; font-size: 10px; letter-spacing: 0.02em; }
-        .qf-form .qf-meta { margin-top: 10px; display: grid; grid-template-columns: 1fr; gap: 6px 28px; font-size: 11px; color: #17458f; }
+        .qf-form .qf-company-name { color: var(--qf-ink); font-weight: 800; font-size: 20px; line-height: 1.05; letter-spacing: 0.02em; }
+        .qf-form .qf-company-tag { color: var(--qf-tag); font-weight: 800; font-size: 16px; line-height: 1.15; letter-spacing: 0.02em; }
+        .qf-form .qf-titlebar { margin-top: 10px; background: var(--qf-titlebar); padding: 6px 8px; text-align: center; border: 1px solid var(--qf-ink); }
+        .qf-form .qf-title { color: var(--qf-ink); font-weight: 800; font-size: 15px; letter-spacing: 0.03em; }
+        .qf-form .qf-subtitle { color: var(--qf-ink); font-weight: 700; font-size: 10px; letter-spacing: 0.02em; }
+        .qf-form .qf-meta { margin-top: 10px; display: grid; grid-template-columns: 1fr; gap: 6px 28px; font-size: 11px; color: var(--qf-ink); }
         .qf-form .qf-row { display: flex; align-items: flex-end; gap: 6px; }
         .qf-form .qf-row strong { font-weight: 800; white-space: nowrap; }
-        .qf-form .qf-line { flex: 1; border-bottom: 1px solid #17458f; min-height: 15px; color: #0f172a; font-weight: 600; }
-        .qf-form .qf-line input { width: 100%; border: 0; background: transparent; color: #0f172a; font-weight: 600; font-size: 12px; padding: 0; }
-        .qf-form .qf-line input:focus { outline: 2px solid #f97316; outline-offset: 1px; background: #fff; }
-        .qf-form .form-table { margin-top: 10px; width: 100%; table-layout: fixed; border-collapse: collapse; background: #fff; border: 1px solid #17458f; }
+        .qf-form .qf-line { flex: 1; border-bottom: 1px solid var(--qf-ink); min-height: 15px; color: var(--qf-ink-body); font-weight: 600; }
+        .qf-form .qf-line input { width: 100%; border: 0; background: transparent; color: var(--qf-ink-body); font-weight: 600; font-size: 12px; padding: 0; }
+        .qf-form .qf-line input:focus { outline: 2px solid var(--qf-focus); outline-offset: 1px; background: var(--qf-paper); }
+        .qf-form .form-table { margin-top: 10px; width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--qf-paper); border: 1px solid var(--qf-ink); }
         .qf-form .form-table th,
-        .qf-form .form-table td { border: 1px solid #17458f; padding: 5px 6px; vertical-align: middle; font-size: 12px; }
+        .qf-form .form-table td { border: 1px solid var(--qf-ink); padding: 5px 6px; vertical-align: middle; font-size: 12px; color: var(--qf-ink-body); }
         .qf-form .form-table thead th,
-        .qf-form .form-table tr.qf-section-head th { background: #FFF2CC; color: #17458f; font-weight: 800; text-align: center; }
+        .qf-form .form-table tr.qf-section-head th { background: var(--qf-head); color: var(--qf-ink); font-weight: 800; text-align: center; }
         .qf-form .qf-col-time { width: 9.25rem; }
         .qf-form .qf-col-task { width: auto; }
         .qf-form .qf-col-qty { width: 3.25rem; }
         .qf-form .qf-col-pct { width: 2.75rem; }
         .qf-form .qf-col-rem { width: 7.5rem; }
-        .qf-form .slot-cell { color: #17458f; font-weight: 800; text-align: center; white-space: nowrap; line-height: 1.25; }
-        .qf-form .task-cell { min-height: 2.4rem; text-align: left; color: #0f172a; }
+        .qf-form .slot-cell { color: var(--qf-ink); font-weight: 800; text-align: center; white-space: nowrap; line-height: 1.25; }
+        .qf-form .task-cell { min-height: 2.4rem; text-align: left; color: var(--qf-ink-body); }
         .qf-form .qty-cell,
         .qf-form .pct-cell { text-align: center; }
         .qf-form .rem-cell { text-align: left; }
-        .qf-form .qf-note { margin-top: 12px; border: 1.5px solid #17458f; background: #EAF0FB; color: #17458f; font-style: italic; font-size: 10px; line-height: 1.45; padding: 6px 8px; }
-        .qf-form .qf-footer { margin-top: 8px; display: flex; justify-content: space-between; color: #17458f; font-style: italic; font-weight: 700; font-size: 10px; }
+        .qf-form .qf-note { margin-top: 12px; border: 1.5px solid var(--qf-ink); background: var(--qf-note); color: var(--qf-ink); font-style: italic; font-size: 10px; line-height: 1.45; padding: 6px 8px; }
+        .qf-form .qf-footer { margin-top: 8px; display: flex; justify-content: space-between; color: var(--qf-ink); font-style: italic; font-weight: 700; font-size: 10px; }
         .qf-form .form-table input,
         .qf-form .form-table textarea {
             width: 100%;
@@ -900,12 +929,18 @@ function qf_sheet_styles(): void
             padding: 2px 4px;
             font-size: 12px;
             background: transparent;
-            color: #0f172a;
+            color: var(--qf-ink-body);
             box-shadow: none;
         }
         .qf-form .form-table textarea { min-height: 40px; resize: vertical; }
         .qf-form .form-table input:focus,
-        .qf-form .form-table textarea:focus { outline: 2px solid #f97316; outline-offset: -1px; background: #fff; }
+        .qf-form .form-table textarea:focus { outline: 2px solid var(--qf-focus); outline-offset: -1px; background: var(--qf-paper); }
+        .qf-form .form-table input.is-locked,
+        .qf-form .form-table textarea.is-locked {
+            background: var(--qf-locked);
+            cursor: not-allowed;
+            color: hsl(var(--muted-foreground));
+        }
         @media (min-width: 640px) { .qf-form .qf-meta { grid-template-columns: 1fr 1fr; } }
         @media (max-width: 480px) {
             .qf-form .qf-company-name { font-size: 15px; }
@@ -1039,16 +1074,16 @@ function render_qf_report_form(string $action, string $variant, string $date, ar
             <div class="space-y-3 sm:hidden">
                 <?php foreach ($slots as $slot): ?>
                     <?php $row = $bySlot[$slot] ?? null; ?>
-                    <article class="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                        <div class="mb-2 text-sm font-bold text-orange-700"><?= e($labels[$slot] ?? $slot) ?></div>
-                        <div class="text-xs font-semibold uppercase text-slate-500"><?= e($scopeCol) ?></div>
-                        <div class="mt-1 text-sm text-slate-800"><?= nl2br(e($row['scope_of_work'] ?? '') ?: '—') ?></div>
-                        <div class="mt-2 grid grid-cols-2 gap-2 text-sm">
-                            <div><span class="text-xs font-semibold text-slate-500">QTY</span><div><?= e($row['qty'] ?? '') ?: '—' ?></div></div>
-                            <div><span class="text-xs font-semibold text-slate-500">%</span><div><?= e($row['percent'] ?? '') ?: '—' ?></div></div>
+                    <article class="rounded-xl border border-border bg-muted/40 p-3">
+                        <div class="mb-2 text-sm font-bold text-accent"><?= e($labels[$slot] ?? $slot) ?></div>
+                        <div class="text-xs font-semibold uppercase text-muted-foreground"><?= e($scopeCol) ?></div>
+                        <div class="mt-1 text-sm text-foreground"><?= nl2br(e($row['scope_of_work'] ?? '') ?: '—') ?></div>
+                        <div class="mt-2 grid grid-cols-2 gap-2 text-sm text-foreground">
+                            <div><span class="text-xs font-semibold text-muted-foreground">QTY</span><div><?= e($row['qty'] ?? '') ?: '—' ?></div></div>
+                            <div><span class="text-xs font-semibold text-muted-foreground">%</span><div><?= e($row['percent'] ?? '') ?: '—' ?></div></div>
                         </div>
                         <?php if (($row['remarks'] ?? '') !== ''): ?>
-                            <div class="mt-2 text-xs text-slate-500"><?= nl2br(e($row['remarks'])) ?></div>
+                            <div class="mt-2 text-xs text-muted-foreground"><?= nl2br(e($row['remarks'])) ?></div>
                         <?php endif; ?>
                     </article>
                 <?php endforeach; ?>
@@ -1066,8 +1101,8 @@ function render_qf_report_form(string $action, string $variant, string $date, ar
                 <div id="qf-mobile-fields" class="space-y-3 sm:hidden">
                     <?php foreach ($slots as $i => $slot): ?>
                         <?php $row = $bySlot[$slot] ?? null; ?>
-                        <article class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                            <div class="mb-3 rounded-lg bg-orange-50 px-3 py-2 text-sm font-bold text-blue-950"><?= e($labels[$slot] ?? $slot) ?></div>
+                        <article class="rounded-xl border border-border bg-card p-3 shadow-sm">
+                            <div class="mb-3 rounded-lg bg-accent/15 px-3 py-2 text-sm font-bold text-foreground"><?= e($labels[$slot] ?? $slot) ?></div>
                             <label class="<?= e(ui_label()) ?>"><?= e($scopeCol) ?>
                                 <textarea class="<?= e(ui_input()) ?> min-h-[72px]" name="scope[<?= $i ?>]" maxlength="1000" rows="3"><?= e($row['scope_of_work'] ?? '') ?></textarea>
                             </label>
@@ -1107,7 +1142,7 @@ function render_qf_report_form(string $action, string $variant, string $date, ar
                     })();
                 </script>
 
-                <div class="sticky bottom-0 z-20 -mx-4 mt-4 flex flex-col items-center gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+                <div class="sticky bottom-0 z-20 -mx-4 mt-4 flex flex-col items-center gap-2 border-t border-border bg-card/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
                     <div class="flex flex-wrap justify-center gap-2">
                         <?php if ($allowDraft): ?>
                             <button type="submit" name="action" value="save_draft" formnovalidate class="<?= e(ui_btn('secondary')) ?>">Save draft</button>
@@ -1335,12 +1370,12 @@ function render_overtime_form(string $action, string $date, array $report, array
             <div class="space-y-3 sm:hidden">
                 <?php foreach ($slots as $slot): ?>
                     <?php $row = $bySlot[$slot] ?? null; ?>
-                    <article class="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                        <div class="mb-2 text-sm font-bold text-orange-700"><?= e($slot) ?></div>
-                        <div class="text-sm text-slate-800"><?= nl2br(e((string) ($row['scope_of_work'] ?? '')) ?: '—') ?></div>
-                        <div class="mt-2 grid grid-cols-2 gap-2 text-sm">
-                            <div><span class="text-xs font-semibold text-slate-500">QTY</span><div><?= e((string) ($row['qty'] ?? '')) ?: '—' ?></div></div>
-                            <div><span class="text-xs font-semibold text-slate-500">%</span><div><?= e((string) ($row['percent'] ?? '')) ?: '—' ?></div></div>
+                    <article class="rounded-xl border border-border bg-muted/40 p-3">
+                        <div class="mb-2 text-sm font-bold text-accent"><?= e($slot) ?></div>
+                        <div class="text-sm text-foreground"><?= nl2br(e((string) ($row['scope_of_work'] ?? '')) ?: '—') ?></div>
+                        <div class="mt-2 grid grid-cols-2 gap-2 text-sm text-foreground">
+                            <div><span class="text-xs font-semibold text-muted-foreground">QTY</span><div><?= e((string) ($row['qty'] ?? '')) ?: '—' ?></div></div>
+                            <div><span class="text-xs font-semibold text-muted-foreground">%</span><div><?= e((string) ($row['percent'] ?? '')) ?: '—' ?></div></div>
                         </div>
                     </article>
                 <?php endforeach; ?>
@@ -1352,7 +1387,7 @@ function render_overtime_form(string $action, string $date, array $report, array
                 <div class="overflow-x-auto">
                     <?php $sheet(true); ?>
                 </div>
-                <div class="sticky bottom-0 z-20 -mx-4 mt-4 flex justify-center border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+                <div class="sticky bottom-0 z-20 -mx-4 mt-4 flex justify-center border-t border-border bg-card/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
                     <button type="submit" class="<?= e(ui_btn()) ?>"><?= e($submitLabel) ?></button>
                 </div>
             </form>

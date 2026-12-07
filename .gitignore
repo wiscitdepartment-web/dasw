@@ -50,6 +50,12 @@ Thumbs.db
 *.temp
 .cache/
 
+# Chatbot rate-limit counters + PDF OCR scratch
+/storage/chat_rate/*.json
+/storage/chat_last_error.txt
+/tools/pdf-pages/
+/docs/company-profile-ocr-raw.txt
+
 # Sensitive files (auto-detected)
 node_modules
 

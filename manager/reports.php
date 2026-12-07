@@ -276,10 +276,34 @@ if ($csv) {
 $thisMonth = ['from' => $monthStart, 'to' => $today];
 $lastMonthStart = (new DateTimeImmutable($monthStart))->modify('-1 month');
 $lastMonth = ['from' => $lastMonthStart->format('Y-m-d'), 'to' => $lastMonthStart->format('Y-m-t')];
-$statCard = 'rounded-lg border p-3 sm:p-4';
-$statLabel = 'text-[10px] font-medium uppercase tracking-wide sm:text-xs';
-$statValue = 'mt-1 text-xl font-semibold sm:text-2xl';
 $rateTone = static fn(?float $r): string => $r === null ? 'text-muted-foreground' : ($r >= 90 ? 'text-primary' : ($r >= 75 ? 'text-amber-700' : 'text-destructive'));
+$rateStat = static fn(?float $r): string => $r === null ? '' : ($r >= 90 ? 'dash-stat--present' : ($r >= 75 ? 'dash-stat--warn' : 'dash-stat--absent'));
+
+function rep_pill(string $variant, string $text): string
+{
+    return '<span class="dash-pill dash-pill--' . e($variant) . '">' . e($text) . '</span>';
+}
+
+function rep_status_variant(string $status): string
+{
+    return match ($status) {
+        'present' => 'ok',
+        'absent' => 'bad',
+        'half_day', 'pending', 'due' => 'warn',
+        default => 'muted',
+    };
+}
+
+function rep_day_variant(?string $status, string $label): string
+{
+    if ($status !== null) {
+        return rep_status_variant($status);
+    }
+    return match ($label) {
+        'First day (grace)', 'Not in yet' => 'warn',
+        default => 'muted',
+    };
+}
 
 render_header('Reports', $user);
 ?>
@@ -294,231 +318,256 @@ render_header('Reports', $user);
     }
 </style>
 
-<section class="<?= e(ui_panel()) ?> no-print">
-    <div class="<?= e(ui_card_header()) ?>">
-        <h1 class="<?= e(ui_card_title()) ?>">Employee reports</h1>
-        <p class="<?= e(ui_card_desc()) ?>">Attendance, Advance, accomplishment, and overtime totals for any period. Pick one employee to see their day-by-day log.</p>
-    </div>
-    <form method="get" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
-        <label class="<?= e(ui_label()) ?>">From
-            <input class="<?= e(ui_input()) ?>" type="date" name="from" value="<?= e($from) ?>" max="<?= e($today) ?>" required>
-        </label>
-        <label class="<?= e(ui_label()) ?>">To
-            <input class="<?= e(ui_input()) ?>" type="date" name="to" value="<?= e($to) ?>" max="<?= e($today) ?>" required>
-        </label>
-        <label class="<?= e(ui_label()) ?>">Employee
-            <select class="<?= e(ui_input()) ?>" name="employee">
-                <option value="">All employees</option>
-                <?php foreach ($allStaff as $s): ?>
-                    <option value="<?= (int) $s['id'] ?>" <?= $employeeId === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name'] . ' · ' . $s['username'] . ((int) $s['active'] ? '' : ' (inactive)')) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <label class="<?= e(ui_label()) ?>">Department
-            <select class="<?= e(ui_input()) ?>" name="department_id" <?= $employeeId ? 'disabled' : '' ?>>
-                <option value="0">All departments</option>
-                <?php foreach ($departments as $dept): ?>
-                    <option value="<?= (int) $dept['id'] ?>" <?= $departmentId === (int) $dept['id'] ? 'selected' : '' ?>><?= e($dept['name']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <label class="<?= e(ui_label()) ?>">Search
-            <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, ID, or position" <?= $employeeId ? 'disabled' : '' ?>>
-        </label>
-        <button class="<?= e(ui_btn()) ?>" type="submit">Show report</button>
-    </form>
-    <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        <span class="text-muted-foreground">Quick period:</span>
-        <a class="<?= e(ui_btn('secondary')) ?> !w-auto" href="<?= e($reportUrl($thisMonth)) ?>">This month</a>
-        <a class="<?= e(ui_btn('secondary')) ?> !w-auto" href="<?= e($reportUrl($lastMonth)) ?>">Last month</a>
-        <span class="flex-1"></span>
-        <button type="button" class="<?= e(ui_btn('secondary')) ?> !w-auto" onclick="window.print()">Print</button>
-        <a class="<?= e(ui_btn('secondary')) ?> !w-auto" href="<?= e($reportUrl(['format' => 'csv'])) ?>">Download CSV</a>
-    </div>
-</section>
+<div class="dash rep">
+    <section class="dash-hero no-print">
+        <div class="dash-hero-grid">
+            <div class="dash-hero-copy">
+                <p class="dash-kicker"><span class="dash-dot"></span>HR reporting · <?= e($periodLabel) ?></p>
+                <h1>Employee <em>reports</em></h1>
+                <p class="dash-lede">Attendance, Advance, accomplishment, and overtime totals for any period. Pick one employee to see their day-by-day log.</p>
+            </div>
+            <aside class="dash-hero-card">
+                <p class="dash-hero-card-label">Report scope</p>
+                <strong><?= $selected ? '1 employee' : count($rows) . ' employees' ?></strong>
+                <p><?= e($periodLabel) ?></p>
+            </aside>
+        </div>
+    </section>
 
-<?php if ($employeeId > 0 && !$selected): ?>
-<section class="<?= e(ui_panel()) ?>">
-    <?= ui_empty_state('No report for this employee in this period.', 'They may not have started DASW yet by ' . $to . '.', ['Show all employees' => $reportUrl(['employee' => null])]) ?>
-</section>
-<?php elseif ($selected): ?>
-<section class="<?= e(ui_panel()) ?> report-sheet">
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex items-center gap-4">
-            <?= user_avatar($selected, 'h-16 w-16 text-xl') ?>
+    <div class="dash-hazard no-print"></div>
+
+    <section class="dash-panel no-print">
+        <div class="dash-panel-head">
             <div>
-                <h2 class="text-xl font-semibold tracking-tight text-foreground"><?= e((string) $selected['name']) ?></h2>
-                <p class="text-sm text-muted-foreground"><?= e((string) $selected['username']) ?> · <?= e(user_position($selected)) ?> · <?= e((string) ($selected['department_name'] ?? 'No department')) ?></p>
-                <p class="text-xs text-muted-foreground">
-                    <?= !empty($selected['hired_on']) ? 'Hired ' . e(date('M j, Y', strtotime((string) $selected['hired_on']))) . ' · ' : '' ?>Using DASW since <?= e(date('M j, Y', strtotime((string) $selected['joined_on']))) ?>
-                </p>
+                <p class="dash-kicker"><span class="dash-dot"></span>Filters</p>
+                <h2>Build report</h2>
             </div>
         </div>
-        <div class="text-sm text-muted-foreground sm:text-right">
-            <div class="font-medium text-foreground">Report period</div>
-            <div><?= e($periodLabel) ?></div>
-            <a class="no-print text-primary hover:underline" href="<?= e(base_url('manager/employees.php?id=' . $employeeId)) ?>">Open profile →</a>
+        <form method="get" class="rep-filters">
+            <label class="<?= e(ui_label()) ?>">From
+                <input class="<?= e(ui_input()) ?>" type="date" name="from" value="<?= e($from) ?>" max="<?= e($today) ?>" required>
+            </label>
+            <label class="<?= e(ui_label()) ?>">To
+                <input class="<?= e(ui_input()) ?>" type="date" name="to" value="<?= e($to) ?>" max="<?= e($today) ?>" required>
+            </label>
+            <label class="<?= e(ui_label()) ?>">Employee
+                <select class="<?= e(ui_input()) ?>" name="employee">
+                    <option value="">All employees</option>
+                    <?php foreach ($allStaff as $s): ?>
+                        <option value="<?= (int) $s['id'] ?>" <?= $employeeId === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name'] . ' · ' . $s['username'] . ((int) $s['active'] ? '' : ' (inactive)')) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label class="<?= e(ui_label()) ?>">Department
+                <select class="<?= e(ui_input()) ?>" name="department_id" <?= $employeeId ? 'disabled' : '' ?>>
+                    <option value="0">All departments</option>
+                    <?php foreach ($departments as $dept): ?>
+                        <option value="<?= (int) $dept['id'] ?>" <?= $departmentId === (int) $dept['id'] ? 'selected' : '' ?>><?= e($dept['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label class="<?= e(ui_label()) ?>">Search
+                <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, ID, or position" <?= $employeeId ? 'disabled' : '' ?>>
+            </label>
+            <button class="dash-btn dash-btn-primary" type="submit">Show report</button>
+        </form>
+        <div class="rep-periods">
+            <span>Quick period:</span>
+            <a class="dash-btn dash-btn-secondary" href="<?= e($reportUrl($thisMonth)) ?>">This month</a>
+            <a class="dash-btn dash-btn-secondary" href="<?= e($reportUrl($lastMonth)) ?>">Last month</a>
+            <span class="rep-periods-spacer"></span>
+            <button type="button" class="dash-btn dash-btn-secondary" onclick="window.print()">Print</button>
+            <a class="dash-btn dash-btn-secondary" href="<?= e($reportUrl(['format' => 'csv'])) ?>">Download CSV</a>
         </div>
-    </div>
+    </section>
 
-    <div class="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
-        <div class="<?= e($statCard) ?> border-border bg-card">
-            <div class="<?= e($statLabel) ?> text-muted-foreground">Attendance rate</div>
-            <div class="<?= e($statValue) ?> <?= e($rateTone($selected['rate'])) ?>"><?= e($rateText($selected['rate'])) ?></div>
+    <?php if ($employeeId > 0 && !$selected): ?>
+    <section class="dash-panel">
+        <?= ui_empty_state('No report for this employee in this period.', 'They may not have started DASW yet by ' . $to . '.', ['Show all employees' => $reportUrl(['employee' => null])]) ?>
+    </section>
+    <?php elseif ($selected): ?>
+    <section class="dash-panel report-sheet">
+        <div class="rep-head">
+            <div class="flex items-center gap-4 min-w-0">
+                <?= user_avatar($selected, 'h-16 w-16 text-xl') ?>
+                <div class="min-w-0">
+                    <p class="dash-kicker"><span class="dash-dot"></span>Employee report</p>
+                    <h2 class="rep-name"><?= e((string) $selected['name']) ?></h2>
+                    <p class="rep-sub-line"><?= e((string) $selected['username']) ?> · <?= e(user_position($selected)) ?> · <?= e((string) ($selected['department_name'] ?? 'No department')) ?></p>
+                    <p class="rep-sub-line">
+                        <?= !empty($selected['hired_on']) ? 'Hired ' . e(date('M j, Y', strtotime((string) $selected['hired_on']))) . ' · ' : '' ?>Using DASW since <?= e(date('M j, Y', strtotime((string) $selected['joined_on']))) ?>
+                    </p>
+                </div>
+            </div>
+            <div class="rep-head-meta">
+                <div class="rep-period-label">Report period</div>
+                <div><?= e($periodLabel) ?></div>
+                <a class="no-print" href="<?= e(base_url('manager/employees.php?id=' . $employeeId)) ?>">Open profile →</a>
+            </div>
         </div>
-        <div class="<?= e($statCard) ?> border-primary/20 bg-primary/5">
-            <div class="<?= e($statLabel) ?> text-primary">Present</div>
-            <div class="<?= e($statValue) ?> text-primary"><?= e(format_day_count($selected['present'])) ?><span class="text-sm font-normal"> / <?= (int) $selected['expected'] ?> days</span></div>
-        </div>
-        <div class="<?= e($statCard) ?> border-destructive/20 bg-destructive/5">
-            <div class="<?= e($statLabel) ?> text-destructive">Absent</div>
-            <div class="<?= e($statValue) ?> text-destructive"><?= e(format_day_count($selected['absent'])) ?></div>
-        </div>
-        <div class="<?= e($statCard) ?> border-border bg-muted/50">
-            <div class="<?= e($statLabel) ?> text-muted-foreground">Leave / Sick</div>
-            <div class="<?= e($statValue) ?> text-foreground"><?= (int) $selected['leave'] ?> / <?= (int) $selected['sick'] ?></div>
-        </div>
-        <div class="<?= e($statCard) ?> border-border bg-card">
-            <div class="<?= e($statLabel) ?> text-muted-foreground">Advance / Accomplishment</div>
-            <div class="<?= e($statValue) ?> text-foreground"><?= (int) $selected['advance'] ?> / <?= (int) $selected['actual'] ?></div>
-        </div>
-        <div class="<?= e($statCard) ?> border-amber-300 bg-amber-50">
-            <div class="<?= e($statLabel) ?> text-amber-800">Overtime approved</div>
-            <div class="<?= e($statValue) ?> text-amber-950"><?= (int) $selected['ot_approved'] ?><span class="text-sm font-normal text-amber-800"> · <?= e($hours($selected['ot_hours'])) ?></span></div>
-        </div>
-    </div>
 
-    <h3 class="mt-6 font-semibold text-foreground">Daily log</h3>
-    <?php if (!$log): ?>
-        <p class="mt-2 text-sm text-muted-foreground">No working days in this period yet.</p>
+        <div class="dash-stats">
+            <div class="dash-stat <?= e($rateStat($selected['rate'])) ?>">
+                <span>Attendance rate</span>
+                <strong><?= e($rateText($selected['rate'])) ?></strong>
+            </div>
+            <div class="dash-stat dash-stat--present">
+                <span>Present</span>
+                <strong><?= e(format_day_count($selected['present'])) ?><span class="emp-stat-sub"> / <?= (int) $selected['expected'] ?> days</span></strong>
+            </div>
+            <div class="dash-stat dash-stat--absent">
+                <span>Absent</span>
+                <strong><?= e(format_day_count($selected['absent'])) ?></strong>
+            </div>
+            <div class="dash-stat">
+                <span>Leave / Sick</span>
+                <strong><?= (int) $selected['leave'] ?> / <?= (int) $selected['sick'] ?></strong>
+            </div>
+            <div class="dash-stat">
+                <span>Advance / Accomplishment</span>
+                <strong><?= (int) $selected['advance'] ?> / <?= (int) $selected['actual'] ?></strong>
+            </div>
+            <div class="dash-stat dash-stat--warn">
+                <span>Overtime approved</span>
+                <strong><?= (int) $selected['ot_approved'] ?><span class="emp-stat-sub"> · <?= e($hours($selected['ot_hours'])) ?></span></strong>
+            </div>
+        </div>
+
+        <h3 class="rep-log-title">Daily log</h3>
+        <?php if (!$log): ?>
+            <p class="rep-foot">No working days in this period yet.</p>
+        <?php else: ?>
+            <div class="emp-table-wrap">
+                <table class="emp-table rep-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Attendance</th>
+                            <th>Advance</th>
+                            <th>Accomplishment</th>
+                            <th>Overtime</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($log as $l): ?>
+                        <tr>
+                            <td class="whitespace-nowrap">
+                                <a class="rep-emp-link" title="Open this day's forms" href="<?= e(base_url('manager/employees.php?' . http_build_query(['id' => $employeeId, 'month' => substr($l['date'], 0, 7), 'day' => $l['date']]))) ?>#day"><?= e(date('D, M j', strtotime($l['date']))) ?></a>
+                            </td>
+                            <td>
+                                <?= rep_pill(rep_day_variant($l['status'], $l['label']), $l['label']) ?>
+                                <?php if ($l['note'] !== ''): ?><div class="rep-note"><?= e($l['note']) ?></div><?php endif; ?>
+                            </td>
+                            <td><?= $l['advance'] ? e($clock($l['advance'])) : '<span class="rep-muted">—</span>' ?></td>
+                            <td><?= $l['actual'] ? e($clock($l['actual'])) : '<span class="rep-muted">—</span>' ?></td>
+                            <td>
+                                <?php if ($l['ot_status']): ?>
+                                    <?= e(ucfirst($l['ot_status'])) ?><?= $l['ot_hours'] !== null ? ' · ' . e($hours($l['ot_hours'])) : '' ?>
+                                <?php else: ?>
+                                    <span class="rep-muted">—</span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <p class="rep-foot no-print">Click a date to open that day's Advance, accomplishment, and overtime forms.</p>
+        <?php endif; ?>
+    </section>
     <?php else: ?>
-        <div class="mt-2 overflow-x-auto rounded-lg border border-border">
-            <table class="w-full min-w-[680px] border-collapse">
-                <thead>
-                    <tr>
-                        <th class="<?= e(ui_th()) ?>">Date</th>
-                        <th class="<?= e(ui_th()) ?>">Attendance</th>
-                        <th class="<?= e(ui_th()) ?>">Advance</th>
-                        <th class="<?= e(ui_th()) ?>">Accomplishment</th>
-                        <th class="<?= e(ui_th()) ?>">Overtime</th>
-                    </tr>
-                </thead>
-                <tbody>
-                <?php foreach ($log as $l): ?>
-                    <tr class="odd:bg-card even:bg-muted/40">
-                        <td class="<?= e(ui_td()) ?> whitespace-nowrap">
-                            <a class="font-medium text-foreground hover:underline" title="Open this day's forms" href="<?= e(base_url('manager/employees.php?' . http_build_query(['id' => $employeeId, 'month' => substr($l['date'], 0, 7), 'day' => $l['date']]))) ?>#day"><?= e(date('D, M j', strtotime($l['date']))) ?></a>
-                        </td>
-                        <td class="<?= e(ui_td()) ?>">
-                            <?= ui_pill($l['status'] ?? ($l['label'] === 'Day off' ? 'empty' : 'due'), $l['label']) ?>
-                            <?php if ($l['note'] !== ''): ?><div class="mt-1 text-xs italic text-muted-foreground"><?= e($l['note']) ?></div><?php endif; ?>
-                        </td>
-                        <td class="<?= e(ui_td()) ?>"><?= $l['advance'] ? e($clock($l['advance'])) : '<span class="text-muted-foreground">—</span>' ?></td>
-                        <td class="<?= e(ui_td()) ?>"><?= $l['actual'] ? e($clock($l['actual'])) : '<span class="text-muted-foreground">—</span>' ?></td>
-                        <td class="<?= e(ui_td()) ?>">
-                            <?php if ($l['ot_status']): ?>
-                                <?= e(ucfirst($l['ot_status'])) ?><?= $l['ot_hours'] !== null ? ' · ' . e($hours($l['ot_hours'])) : '' ?>
-                            <?php else: ?>
-                                <span class="text-muted-foreground">—</span>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
+    <section class="dash-panel report-sheet">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>Summary</p>
+                <h2>All employees · <?= e($periodLabel) ?></h2>
+            </div>
+            <span class="dash-chip"><?= count($rows) ?> employee<?= count($rows) === 1 ? '' : 's' ?></span>
         </div>
-        <p class="mt-2 text-xs text-muted-foreground no-print">Click a date to open that day's Advance, accomplishment, and overtime forms.</p>
-    <?php endif; ?>
-</section>
-<?php else: ?>
-<section class="<?= e(ui_panel()) ?> report-sheet">
-    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="text-lg font-semibold tracking-tight text-foreground">All employees · <?= e($periodLabel) ?></h2>
-        <span class="text-sm text-muted-foreground"><?= count($rows) ?> employee<?= count($rows) === 1 ? '' : 's' ?></span>
-    </div>
-    <?php if (!$rows): ?>
-        <?php
-        $active = [];
-        if ($q !== '') {
-            $active['“' . $q . '”'] = 'q';
-        }
-        foreach ($departments as $dept) {
-            if ((int) $dept['id'] === $departmentId) {
-                $active[(string) $dept['name']] = 'department_id';
+        <?php if (!$rows): ?>
+            <?php
+            $active = [];
+            if ($q !== '') {
+                $active['“' . $q . '”'] = 'q';
             }
-        }
-        ?>
-        <?= ui_filtered_empty('employees', 'manager/reports.php', $filters, $active, 'Add staff under Users to start reporting.') ?>
-    <?php else: ?>
-        <div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-            <div class="<?= e($statCard) ?> border-border bg-card">
-                <div class="<?= e($statLabel) ?> text-muted-foreground">Overall attendance</div>
-                <div class="<?= e($statValue) ?> <?= e($rateTone($totals['rate'])) ?>"><?= e($rateText($totals['rate'])) ?></div>
+            foreach ($departments as $dept) {
+                if ((int) $dept['id'] === $departmentId) {
+                    $active[(string) $dept['name']] = 'department_id';
+                }
+            }
+            ?>
+            <?= ui_filtered_empty('employees', 'manager/reports.php', $filters, $active, 'Add staff under Users to start reporting.') ?>
+        <?php else: ?>
+            <div class="dash-stats">
+                <div class="dash-stat <?= e($rateStat($totals['rate'])) ?>">
+                    <span>Overall attendance</span>
+                    <strong><?= e($rateText($totals['rate'])) ?></strong>
+                </div>
+                <div class="dash-stat dash-stat--absent">
+                    <span>Absent days</span>
+                    <strong><?= e(format_day_count($totals['absent'])) ?></strong>
+                </div>
+                <div class="dash-stat">
+                    <span>Accomplishments filed</span>
+                    <strong><?= (int) $totals['actual'] ?></strong>
+                </div>
+                <div class="dash-stat dash-stat--warn">
+                    <span>Approved overtime</span>
+                    <strong><?= e($hours($totals['ot_hours'])) ?></strong>
+                </div>
             </div>
-            <div class="<?= e($statCard) ?> border-destructive/20 bg-destructive/5">
-                <div class="<?= e($statLabel) ?> text-destructive">Absent days</div>
-                <div class="<?= e($statValue) ?> text-destructive"><?= e(format_day_count($totals['absent'])) ?></div>
+            <div class="emp-table-wrap">
+                <table class="emp-table rep-table rep-table--wide">
+                    <thead>
+                        <tr>
+                            <th>Employee</th>
+                            <th class="num">Working days</th>
+                            <th class="num">Present</th>
+                            <th class="num">Absent</th>
+                            <th class="num">Leave / Sick</th>
+                            <th class="num">Rate</th>
+                            <th class="num">Advance</th>
+                            <th class="num">Accomplishment</th>
+                            <th class="num">Overtime</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($rows as $uid => $r): ?>
+                        <tr>
+                            <td>
+                                <a class="rep-emp-link" href="<?= e($reportUrl(['employee' => $uid, 'q' => null, 'department_id' => null])) ?>"><?= e((string) $r['name']) ?></a>
+                                <span class="rep-sub"><?= e((string) $r['username']) ?> · <?= e((string) ($r['department_name'] ?? 'No department')) ?></span>
+                            </td>
+                            <td class="num"><?= (int) $r['expected'] ?></td>
+                            <td class="num"><?= e(format_day_count($r['present'])) ?></td>
+                            <td class="num <?= $r['absent'] > 0 ? 'rep-absent' : '' ?>"><?= e(format_day_count($r['absent'])) ?></td>
+                            <td class="num"><?= (int) $r['leave'] ?> / <?= (int) $r['sick'] ?></td>
+                            <td class="num <?= e($rateTone($r['rate'])) ?>"><?= e($rateText($r['rate'])) ?></td>
+                            <td class="num"><?= (int) $r['advance'] ?></td>
+                            <td class="num"><?= (int) $r['actual'] ?></td>
+                            <td class="num"><?= (int) $r['ot_approved'] ?> · <?= e($hours($r['ot_hours'])) ?><?= $r['ot_pending'] ? '<div class="rep-pending-note">' . (int) $r['ot_pending'] . ' pending</div>' : '' ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Total</td>
+                            <td class="num"><?= (int) $totals['expected'] ?></td>
+                            <td class="num"><?= e(format_day_count($totals['present'])) ?></td>
+                            <td class="num"><?= e(format_day_count($totals['absent'])) ?></td>
+                            <td class="num"><?= (int) $totals['excused'] ?></td>
+                            <td class="num"><?= e($rateText($totals['rate'])) ?></td>
+                            <td class="num"><?= (int) $totals['advance'] ?></td>
+                            <td class="num"><?= (int) $totals['actual'] ?></td>
+                            <td class="num"><?= (int) $totals['ot_approved'] ?> · <?= e($hours($totals['ot_hours'])) ?></td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
-            <div class="<?= e($statCard) ?> border-border bg-card">
-                <div class="<?= e($statLabel) ?> text-muted-foreground">Accomplishments filed</div>
-                <div class="<?= e($statValue) ?> text-foreground"><?= (int) $totals['actual'] ?></div>
-            </div>
-            <div class="<?= e($statCard) ?> border-amber-300 bg-amber-50">
-                <div class="<?= e($statLabel) ?> text-amber-800">Approved overtime</div>
-                <div class="<?= e($statValue) ?> text-amber-950"><?= e($hours($totals['ot_hours'])) ?></div>
-            </div>
-        </div>
-        <div class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full min-w-[880px] border-collapse">
-                <thead>
-                    <tr>
-                        <th class="<?= e(ui_th()) ?>">Employee</th>
-                        <th class="<?= e(ui_th()) ?> text-right">Working days</th>
-                        <th class="<?= e(ui_th()) ?> text-right">Present</th>
-                        <th class="<?= e(ui_th()) ?> text-right">Absent</th>
-                        <th class="<?= e(ui_th()) ?> text-right">Leave / Sick</th>
-                        <th class="<?= e(ui_th()) ?> text-right">Rate</th>
-                        <th class="<?= e(ui_th()) ?> text-right">Advance</th>
-                        <th class="<?= e(ui_th()) ?> text-right">Accomplishment</th>
-                        <th class="<?= e(ui_th()) ?> text-right">Overtime</th>
-                    </tr>
-                </thead>
-                <tbody>
-                <?php foreach ($rows as $uid => $r): ?>
-                    <tr class="odd:bg-card even:bg-muted/40">
-                        <td class="<?= e(ui_td()) ?>">
-                            <a class="font-medium text-foreground hover:underline" href="<?= e($reportUrl(['employee' => $uid, 'q' => null, 'department_id' => null])) ?>"><?= e((string) $r['name']) ?></a>
-                            <div class="text-xs text-muted-foreground"><?= e((string) $r['username']) ?> · <?= e((string) ($r['department_name'] ?? 'No department')) ?></div>
-                        </td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $r['expected'] ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right text-primary"><?= e(format_day_count($r['present'])) ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right <?= $r['absent'] > 0 ? 'text-destructive' : '' ?>"><?= e(format_day_count($r['absent'])) ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $r['leave'] ?> / <?= (int) $r['sick'] ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right font-semibold <?= e($rateTone($r['rate'])) ?>"><?= e($rateText($r['rate'])) ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $r['advance'] ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $r['actual'] ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right whitespace-nowrap"><?= (int) $r['ot_approved'] ?> · <?= e($hours($r['ot_hours'])) ?><?= $r['ot_pending'] ? '<div class="text-xs text-amber-700">' . (int) $r['ot_pending'] . ' pending</div>' : '' ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-                <tfoot>
-                    <tr class="bg-muted/60 font-semibold">
-                        <td class="<?= e(ui_td()) ?>">Total</td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $totals['expected'] ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= e(format_day_count($totals['present'])) ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= e(format_day_count($totals['absent'])) ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $totals['excused'] ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= e($rateText($totals['rate'])) ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $totals['advance'] ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $totals['actual'] ?></td>
-                        <td class="<?= e(ui_td()) ?> text-right"><?= (int) $totals['ot_approved'] ?> · <?= e($hours($totals['ot_hours'])) ?></td>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-        <p class="mt-2 text-xs text-muted-foreground">Working days exclude days off, holidays, and each employee's first (grace) day. A half-day counts as ½ present and ½ absent. Click a name for that employee's day-by-day log.</p>
+            <p class="rep-foot">Working days exclude days off, holidays, and each employee's first (grace) day. A half-day counts as ½ present and ½ absent. Click a name for that employee's day-by-day log.</p>
+        <?php endif; ?>
+    </section>
     <?php endif; ?>
-</section>
-<?php endif; ?>
+</div>
 <?php
 render_footer();

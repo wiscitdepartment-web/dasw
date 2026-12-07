@@ -58,66 +58,97 @@ $departments = $stmt->fetchAll();
 
 render_header('Departments', $user);
 ?>
-<section class="<?= e(ui_panel()) ?>">
-    <h1 class="text-2xl font-semibold tracking-tight text-foreground">Departments</h1>
-    <p class="mt-1 text-sm text-muted-foreground">Create departments, then assign staff under Users.</p>
-    <form method="post" class="mt-4 grid gap-3 sm:flex sm:flex-wrap sm:items-end">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="create">
-        <label class="<?= e(ui_label()) ?> w-full sm:min-w-[220px] sm:flex-1">New department
-            <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" placeholder="e.g. Accounting">
-        </label>
-        <button class="<?= e(ui_btn()) ?>" type="submit">Add</button>
-    </form>
-</section>
-<section class="<?= e(ui_panel()) ?>">
-    <div class="space-y-3 md:hidden">
+<div class="dash dept">
+    <section class="dash-hero">
+        <div class="dash-hero-grid">
+            <div class="dash-hero-copy">
+                <p class="dash-kicker"><span class="dash-dot"></span>Organization</p>
+                <h1>Departments</h1>
+                <p class="dash-lede">Create departments, then assign staff under Users.</p>
+            </div>
+            <aside class="dash-hero-card">
+                <p class="dash-hero-card-label">Departments</p>
+                <strong><?= $total ?></strong>
+                <p>Manage org units and staffing.</p>
+            </aside>
+        </div>
+    </section>
+
+    <div class="dash-hazard"></div>
+
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>New</p>
+                <h2>Add department</h2>
+            </div>
+        </div>
+        <form method="post" class="dept-create">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="create">
+            <label class="dept-create-field <?= e(ui_label()) ?>">New department
+                <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" placeholder="e.g. Accounting">
+            </label>
+            <button class="dash-btn dash-btn-primary" type="submit">Add</button>
+        </form>
+    </section>
+
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>Directory</p>
+                <h2>All departments</h2>
+            </div>
+            <span class="dash-chip"><?= count($departments) ?> shown</span>
+        </div>
         <?php if (!$departments): ?>
-            <p class="text-sm text-muted-foreground">No departments yet. Add one above.</p>
-        <?php endif; ?>
-        <?php foreach ($departments as $dept): ?>
-            <article class="rounded-lg border border-border bg-muted/50 p-3">
-                <div class="font-semibold text-foreground"><?= e($dept['name']) ?></div>
-                <div class="mt-1 text-sm text-muted-foreground">Active staff: <?= (int) $dept['staff_count'] ?></div>
-                <form method="post" class="mt-3" onsubmit="return confirm('Delete this department?');">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="action" value="delete">
-                    <input type="hidden" name="id" value="<?= (int) $dept['id'] ?>">
-                    <button class="<?= e(ui_btn('danger')) ?>" type="submit">Delete</button>
-                </form>
-            </article>
-        <?php endforeach; ?>
-    </div>
-    <div class="hidden overflow-x-auto rounded-lg border border-border md:block">
-        <table class="min-w-full border-collapse">
-            <thead>
-                <tr>
-                    <th class="<?= e(ui_th()) ?> sticky top-0">Name</th>
-                    <th class="<?= e(ui_th()) ?> sticky top-0">Active staff</th>
-                    <th class="<?= e(ui_th()) ?> sticky top-0"></th>
-                </tr>
-            </thead>
-            <tbody>
-            <?php if (!$departments): ?>
-                <tr><td class="<?= e(ui_td()) ?> text-muted-foreground" colspan="3">No departments yet. Add one above.</td></tr>
-            <?php endif; ?>
-            <?php foreach ($departments as $dept): ?>
-                <tr class="odd:bg-white even:bg-muted/50/60">
-                    <td class="<?= e(ui_td()) ?> font-medium"><?= e($dept['name']) ?></td>
-                    <td class="<?= e(ui_td()) ?>"><?= (int) $dept['staff_count'] ?></td>
-                    <td class="<?= e(ui_td()) ?>">
-                        <form method="post" onsubmit="return confirm('Delete this department?');">
+            <p class="dept-empty">No departments yet. Add one above.</p>
+        <?php else: ?>
+            <div class="dept-cards md:hidden">
+                <?php foreach ($departments as $dept): ?>
+                    <article class="dept-card">
+                        <div class="dept-card-head">
+                            <span class="dept-name"><?= e($dept['name']) ?></span>
+                        </div>
+                        <div class="dept-count">Active staff: <?= (int) $dept['staff_count'] ?></div>
+                        <form method="post" class="mt-3" onsubmit="return confirm('Delete this department?');">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="delete">
                             <input type="hidden" name="id" value="<?= (int) $dept['id'] ?>">
-                            <button class="<?= e(ui_btn('danger')) ?>" type="submit">Delete</button>
+                            <button class="dash-btn dash-btn-secondary dept-del" type="submit">Delete</button>
                         </form>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-    <?php render_pagination('manager/departments.php', $pager, [], 'Departments pagination'); ?>
-</section>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+            <div class="emp-table-wrap hidden md:block">
+                <table class="emp-table dept-table">
+                    <thead>
+                        <tr>
+                            <th class="<?= e(ui_th()) ?>">Name</th>
+                            <th class="<?= e(ui_th()) ?>">Active staff</th>
+                            <th class="<?= e(ui_th()) ?>"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($departments as $dept): ?>
+                        <tr>
+                            <td class="<?= e(ui_td()) ?>"><span class="dept-name"><?= e($dept['name']) ?></span></td>
+                            <td class="<?= e(ui_td()) ?>"><?= (int) $dept['staff_count'] ?></td>
+                            <td class="<?= e(ui_td()) ?>">
+                                <form method="post" onsubmit="return confirm('Delete this department?');">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="id" value="<?= (int) $dept['id'] ?>">
+                                    <button class="dash-btn dash-btn-secondary dept-del" type="submit">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+        <?php render_pagination('manager/departments.php', $pager, [], 'Departments pagination'); ?>
+    </section>
+</div>
 <?php render_footer(); ?>

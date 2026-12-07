@@ -46,53 +46,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 render_header('Change password', $user);
 ?>
-<div class="flex min-h-[calc(100vh-12rem)] items-center justify-center py-4">
-<section class="<?= e(ui_panel()) ?> mb-0 w-full max-w-lg">
-    <div class="<?= e(ui_card_header()) ?> text-center sm:items-center">
-        <h1 class="<?= e(ui_card_title()) ?>">Change password</h1>
-        <?php if ($forced): ?>
-            <?= ui_alert('warning', '', 'You must set a new password before using DASW.', 'mt-2 text-left') ?>
-        <?php else: ?>
-            <p class="<?= e(ui_card_desc()) ?>">Choose a new password for your account.</p>
-        <?php endif; ?>
-    </div>
-
-    <?php if ($error !== ''): ?>
-        <?= ui_alert('destructive', '', e($error), 'mt-4 text-center') ?>
-    <?php endif; ?>
-
-    <form method="post" class="mt-5 space-y-4" autocomplete="off">
-        <?= csrf_field() ?>
-        <?php if (!$forced): ?>
-            <label class="<?= e(ui_label()) ?>">Current password
-                <?= ui_password_field('current_password', [
-                    'required' => true,
-                    'autocomplete' => 'current-password',
-                    'id' => 'current_password',
-                ]) ?>
-            </label>
-        <?php endif; ?>
-        <label class="<?= e(ui_label()) ?>">New password
-            <?= ui_password_field('new_password', [
-                'required' => true,
-                'minlength' => 8,
-                'autocomplete' => 'new-password',
-                'id' => 'new_password',
-            ]) ?>
-            <span class="mt-1 block text-xs font-normal text-muted-foreground">At least 8 characters.</span>
-        </label>
-        <label class="<?= e(ui_label()) ?>">Confirm new password
-            <?= ui_password_field('confirm_password', [
-                'required' => true,
-                'minlength' => 8,
-                'autocomplete' => 'new-password',
-                'id' => 'confirm_password',
-            ]) ?>
-        </label>
-        <div class="flex justify-center pt-1">
-            <button class="<?= e(ui_btn()) ?> min-w-[160px]" type="submit">Save password</button>
+<div class="dash cp">
+    <section class="dash-hero">
+        <div class="dash-hero-grid">
+            <div class="dash-hero-copy">
+                <p class="dash-kicker"><span class="dash-dot"></span>Account</p>
+                <h1>Change <em>password</em></h1>
+                <p class="dash-lede">Update your DASW account password.</p>
+            </div>
         </div>
-    </form>
-</section>
+    </section>
+
+    <div class="dash-hazard"></div>
+
+    <div class="cp-wrap">
+        <section class="dash-panel">
+            <div class="dash-panel-head">
+                <div>
+                    <p class="dash-kicker"><span class="dash-dot"></span>Security</p>
+                    <h2>Password</h2>
+                </div>
+            </div>
+
+            <?php if ($forced): ?>
+                <div class="dash-alert dash-alert--info" style="margin-bottom:1rem">You must set a new password before using DASW.</div>
+            <?php endif; ?>
+
+            <?php if ($error !== ''): ?>
+                <div class="dash-alert dash-alert--bad" style="margin-bottom:1rem"><?= e($error) ?></div>
+            <?php endif; ?>
+
+            <form method="post" class="space-y-4" autocomplete="off">
+                <?= csrf_field() ?>
+                <?php if (!$forced): ?>
+                    <label class="<?= e(ui_label()) ?>">Current password
+                        <?= ui_password_field('current_password', [
+                            'required' => true,
+                            'autocomplete' => 'current-password',
+                            'id' => 'current_password',
+                        ]) ?>
+                    </label>
+                <?php endif; ?>
+                <label class="<?= e(ui_label()) ?>">New password
+                    <?= ui_password_field('new_password', [
+                        'required' => true,
+                        'minlength' => 6,
+                        'autocomplete' => 'new-password',
+                        'id' => 'new_password',
+                    ]) ?>
+                    <span class="usr-hint">8+ characters, or 3 capital letters + 3 numbers (e.g. KMP472).</span>
+                </label>
+                <label class="<?= e(ui_label()) ?>">Confirm new password
+                    <?= ui_password_field('confirm_password', [
+                        'required' => true,
+                        'minlength' => 6,
+                        'autocomplete' => 'new-password',
+                        'id' => 'confirm_password',
+                    ]) ?>
+                </label>
+                <button class="dash-btn dash-btn-primary" type="submit">Save password</button>
+            </form>
+        </section>
+    </div>
 </div>
 <?php render_footer(); ?>

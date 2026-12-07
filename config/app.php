@@ -17,4 +17,8 @@ return [
     'app_name' => 'DASW',
     // Local XAMPP folder. Online subdomain root → use '' (empty string).
     'base_path' => '/DASW',
+    // Ask Warlen: groq (free, InfinityFree-friendly) or openai
+    'chat_provider' => 'groq',
+    'chat_api_key' => '',
+    'chat_model' => 'openai/gpt-oss-20b',
 ];

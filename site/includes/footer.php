@@ -62,6 +62,16 @@
     </div>
   </footer>
 
+  <link rel="stylesheet" href="assets/css/brand.css?v=<?= (int) @filemtime(__DIR__ . '/../../assets/css/brand.css') ?>">
+  <?php
+  require_once __DIR__ . '/../../includes/helpers.php';
+  require_once __DIR__ . '/../../includes/chatbot.php';
+  render_chat_widget([
+    'api_url' => base_url('chat_api.php'),
+    'csrf' => csrf_token(),
+  ]);
+  ?>
   <script src="<?= htmlspecialchars($siteBase) ?>/assets/js/main.js?v=5"></script>
+  <script src="assets/js/dasw-chat.js?v=<?= (int) @filemtime(__DIR__ . '/../../assets/js/dasw-chat.js') ?>"></script>
 </body>
 </html>

@@ -91,8 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         $password = is_scalar($_POST['password'] ?? null) ? (string) $_POST['password'] : '';
-        if ($error === null && $password !== '' && (strlen($password) < 8 || strlen($password) > 72)) {
-            $error = 'New password must be 8 to 72 characters.';
+        if ($error === null && $password !== '' && !is_temp_password_format($password) && (strlen($password) < 8 || strlen($password) > 72)) {
+            $error = 'New password must be 8+ characters, or 3 capital letters + 3 numbers (e.g. KMP472).';
         }
         $oldJoin = (string) $cur['joined_on'];
         if ($error === null && $f['joined_on'] > $oldJoin) {
@@ -384,101 +384,257 @@ try {
     $directors = [];
 }
 
+function usr_pill(string $variant, string $text): string
+{
+    return '<span class="dash-pill dash-pill-' . e($variant) . '">' . e($text) . '</span>';
+}
+
 render_header('Users', $user);
 $nextUsername = generate_staff_username();
 ?>
-<section class="<?= e(ui_panel()) ?>">
-    <h1 class="text-2xl font-semibold tracking-tight text-foreground">Staff accounts</h1>
-    <p class="mt-1 text-sm text-muted-foreground">Enter the staff name and their ID badge number (<strong class="text-foreground">WISC-000000</strong>). Leave ID blank to auto-assign <strong class="text-foreground"><?= e($nextUsername) ?></strong>. Password is generated; staff must change it on first login.</p>
-    <form method="post" class="mt-5 space-y-4">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="create">
-        <div class="grid gap-4 sm:grid-cols-2">
-            <label class="<?= e(ui_label()) ?>">Full name
-                <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" autocomplete="name" placeholder="e.g. Juan Dela Cruz">
-            </label>
-            <label class="<?= e(ui_label()) ?>">Employee ID <span class="font-normal text-muted-foreground">(username)</span>
-                <input class="<?= e(ui_input()) ?>" type="text" name="employee_no" maxlength="12" placeholder="<?= e($nextUsername) ?>" autocomplete="off">
-                <span class="mt-1 block text-xs font-normal text-muted-foreground">Type the badge ID, e.g. <code class="text-foreground">WISC-000042</code> or just <code class="text-foreground">42</code> — saved as WISC-000042. Blank → <?= e($nextUsername) ?>.</span>
+<div class="dash usr">
+    <section class="dash-hero">
+        <div class="dash-hero-grid">
+            <div class="dash-hero-copy">
+                <p class="dash-kicker"><span class="dash-dot"></span>Administration</p>
+                <h1>Staff <em>accounts</em></h1>
+                <p class="dash-lede">Create staff and board logins, then manage access, departments, and passwords.</p>
+            </div>
+            <aside class="dash-hero-card">
+                <p class="dash-hero-card-label">Staff accounts</p>
+                <strong><?= (int) $total ?></strong>
+                <p>Page <?= (int) ($pager['page'] ?? 1) ?> of <?= (int) ($pager['pages'] ?? 1) ?></p>
+            </aside>
+        </div>
+    </section>
+
+    <div class="dash-hazard"></div>
+
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>New</p>
+                <h2>Create staff account</h2>
+            </div>
+        </div>
+        <p class="rep-sub-line" style="margin-top:-.35rem">Enter the staff name and their ID badge number (<strong>WISC-000000</strong>). Leave ID blank to auto-assign <strong><?= e($nextUsername) ?></strong>. Password is generated; staff must change it on first login.</p>
+        <form method="post" class="mt-4 space-y-4">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="create">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <label class="<?= e(ui_label()) ?>">Full name
+                    <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" autocomplete="name" placeholder="e.g. Juan Dela Cruz">
+                </label>
+                <label class="<?= e(ui_label()) ?>">Employee ID <span class="font-normal text-muted-foreground">(username)</span>
+                    <input class="<?= e(ui_input()) ?>" type="text" name="employee_no" maxlength="12" placeholder="<?= e($nextUsername) ?>" autocomplete="off">
+                    <span class="usr-hint">Type the badge ID, e.g. <code>WISC-000042</code> or just <code>42</code> — saved as WISC-000042. Blank → <?= e($nextUsername) ?>.</span>
+                </label>
+                <label class="<?= e(ui_label()) ?>">Department
+                    <select class="<?= e(ui_input()) ?>" name="department_id" required>
+                        <option value="">— Choose a department —</option>
+                        <?php foreach ($departments as $dept): ?>
+                            <option value="<?= (int) $dept['id'] ?>"><?= e($dept['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="<?= e(ui_label()) ?>">Position
+                    <input class="<?= e(ui_input()) ?>" type="text" name="position" placeholder="e.g. IT Staff, Welder, Foreman" maxlength="80" required>
+                    <span class="usr-hint">Printed on the Advance and accomplishment forms.</span>
+                </label>
+                <label class="<?= e(ui_label()) ?>">Hire date <span class="font-normal text-muted-foreground">(optional)</span>
+                    <input class="<?= e(ui_input()) ?>" type="date" name="hired_on" min="1970-01-01" max="<?= e(today_date()) ?>">
+                    <span class="usr-hint">When they joined the company — any year, e.g. 2024. For records only; it does not affect attendance.</span>
+                </label>
+                <label class="<?= e(ui_label()) ?>">DASW start date
+                    <input class="<?= e(ui_input()) ?>" type="date" name="joined_on" value="<?= e(today_date()) ?>" min="<?= e(now_dt()->modify('-' . DASW_START_BACKDATE_DAYS . ' days')->format('Y-m-d')) ?>" max="<?= e(now_dt()->modify('+90 days')->format('Y-m-d')) ?>" required>
+                    <span class="usr-hint">The day they start using DASW — usually today. Attendance is counted from this day (the first day is a grace day, never Absent).</span>
+                </label>
+            </div>
+            <button class="dash-btn dash-btn-primary" type="submit">Create staff</button>
+        </form>
+    </section>
+
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>Board</p>
+                <h2>Board of Directors</h2>
+            </div>
+        </div>
+        <p class="rep-sub-line" style="margin-top:-.35rem">Same monitoring as HR: employees, attendance, reports, and overtime. They cannot change records, manage users, or open settings.</p>
+        <form method="post" class="mt-4 space-y-4">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="create_director">
+            <div class="grid gap-4 sm:grid-cols-3">
+                <label class="<?= e(ui_label()) ?>">Full name
+                    <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" autocomplete="name">
+                </label>
+                <label class="<?= e(ui_label()) ?>">Username
+                    <input class="<?= e(ui_input()) ?>" type="text" name="username" required maxlength="40" pattern="[A-Za-z0-9._-]{3,40}" placeholder="e.g. director.jp" autocomplete="off">
+                </label>
+                <label class="<?= e(ui_label()) ?>">Position
+                    <input class="<?= e(ui_input()) ?>" type="text" name="position" value="Board of Director" maxlength="80">
+                </label>
+            </div>
+            <button class="dash-btn dash-btn-primary" type="submit">Create board account</button>
+        </form>
+        <?php if (!$directors): ?>
+            <p class="dept-empty">No board accounts yet.</p>
+        <?php else: ?>
+            <div class="emp-table-wrap mt-5">
+                <table class="emp-table usr-director-table">
+                    <thead>
+                        <tr>
+                            <th class="<?= e(ui_th()) ?>">Name</th>
+                            <th class="<?= e(ui_th()) ?>">Username</th>
+                            <th class="<?= e(ui_th()) ?>">Position</th>
+                            <th class="<?= e(ui_th()) ?>">Status</th>
+                            <th class="<?= e(ui_th()) ?>" style="width:1%;text-align:right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($directors as $d): ?>
+                        <tr>
+                            <td class="<?= e(ui_td()) ?>"><span class="usr-name"><?= e($d['name']) ?></span></td>
+                            <td class="<?= e(ui_td()) ?>"><code class="usr-code"><?= e($d['username']) ?></code></td>
+                            <td class="<?= e(ui_td()) ?>"><?= e((string) ($d['position'] !== '' ? $d['position'] : 'Board of Director')) ?></td>
+                            <td class="<?= e(ui_td()) ?>"><?= usr_pill((int) $d['active'] === 1 ? 'ok' : 'muted', (int) $d['active'] === 1 ? 'Active' : 'Inactive') ?></td>
+                            <td class="<?= e(ui_td()) ?>">
+                                <div class="usr-actions">
+                                    <form method="post" class="m-0 inline">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="reset_director_password">
+                                        <input type="hidden" name="id" value="<?= (int) $d['id'] ?>">
+                                        <button class="dash-btn dash-btn-secondary" type="submit">Reset pwd</button>
+                                    </form>
+                                    <form method="post" class="m-0 inline">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="toggle_director">
+                                        <input type="hidden" name="id" value="<?= (int) $d['id'] ?>">
+                                        <button class="dash-btn <?= (int) $d['active'] === 1 ? 'dash-btn-secondary usr-btn-danger' : 'dash-btn-primary' ?>" type="submit"><?= (int) $d['active'] === 1 ? 'Deactivate' : 'Activate' ?></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>Directory</p>
+                <h2>Existing staff</h2>
+            </div>
+            <span class="dash-chip"><?= count($staff) ?> shown</span>
+        </div>
+        <form method="get" class="usr-filters">
+            <label class="<?= e(ui_label()) ?>">Search
+                <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, employee ID, or position">
             </label>
             <label class="<?= e(ui_label()) ?>">Department
-                <select class="<?= e(ui_input()) ?>" name="department_id" required>
-                    <option value="">— Choose a department —</option>
+                <select class="<?= e(ui_input()) ?>" name="department_id">
+                    <option value="0">All departments</option>
                     <?php foreach ($departments as $dept): ?>
-                        <option value="<?= (int) $dept['id'] ?>"><?= e($dept['name']) ?></option>
+                        <option value="<?= (int) $dept['id'] ?>" <?= $filterDept === (int) $dept['id'] ? 'selected' : '' ?>><?= e($dept['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
-            <label class="<?= e(ui_label()) ?>">Position
-                <input class="<?= e(ui_input()) ?>" type="text" name="position" placeholder="e.g. IT Staff, Welder, Foreman" maxlength="80" required>
-                <span class="mt-1 block text-xs font-normal text-muted-foreground">Printed on the Advance and accomplishment forms.</span>
+            <label class="<?= e(ui_label()) ?>">Status
+                <select class="<?= e(ui_input()) ?>" name="active">
+                    <option value="all" <?= $filterActive === 'all' ? 'selected' : '' ?>>All</option>
+                    <option value="1" <?= $filterActive === '1' ? 'selected' : '' ?>>Active</option>
+                    <option value="0" <?= $filterActive === '0' ? 'selected' : '' ?>>Inactive</option>
+                </select>
             </label>
-            <label class="<?= e(ui_label()) ?>">Hire date <span class="font-normal text-muted-foreground">(optional)</span>
-                <input class="<?= e(ui_input()) ?>" type="date" name="hired_on" min="1970-01-01" max="<?= e(today_date()) ?>">
-                <span class="mt-1 block text-xs font-normal text-muted-foreground">When they joined the company — any year, e.g. 2024. For records only; it does not affect attendance.</span>
-            </label>
-            <label class="<?= e(ui_label()) ?>">DASW start date
-                <input class="<?= e(ui_input()) ?>" type="date" name="joined_on" value="<?= e(today_date()) ?>" min="<?= e(now_dt()->modify('-' . DASW_START_BACKDATE_DAYS . ' days')->format('Y-m-d')) ?>" max="<?= e(now_dt()->modify('+90 days')->format('Y-m-d')) ?>" required>
-                <span class="mt-1 block text-xs font-normal text-muted-foreground">The day they start using DASW — usually today. Attendance is counted from this day (the first day is a grace day, never Absent).</span>
-            </label>
-        </div>
-        <button class="<?= e(ui_btn()) ?>" type="submit">Create staff</button>
-    </form>
-</section>
+            <div class="usr-filter-actions">
+                <button class="dash-btn dash-btn-primary" type="submit">Search</button>
+                <a class="dash-btn dash-btn-secondary" href="<?= e(base_url('manager/users.php')) ?>">Reset</a>
+            </div>
+        </form>
 
-<section class="<?= e(ui_panel()) ?>">
-    <h2 class="text-lg font-semibold tracking-tight text-foreground">Board of Directors</h2>
-    <p class="mt-1 text-sm text-muted-foreground">Same monitoring as HR: employees, attendance, reports, and overtime. They cannot change records, manage users, or open settings.</p>
-    <form method="post" class="mt-5 space-y-4">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="create_director">
-        <div class="grid gap-4 sm:grid-cols-3">
-            <label class="<?= e(ui_label()) ?>">Full name
-                <input class="<?= e(ui_input()) ?>" type="text" name="name" required minlength="2" maxlength="120" autocomplete="name">
-            </label>
-            <label class="<?= e(ui_label()) ?>">Username
-                <input class="<?= e(ui_input()) ?>" type="text" name="username" required maxlength="40" pattern="[A-Za-z0-9._-]{3,40}" placeholder="e.g. director.jp" autocomplete="off">
-            </label>
-            <label class="<?= e(ui_label()) ?>">Position
-                <input class="<?= e(ui_input()) ?>" type="text" name="position" value="Board of Director" maxlength="80">
-            </label>
-        </div>
-        <button class="<?= e(ui_btn()) ?>" type="submit">Create board account</button>
-    </form>
-    <?php if (!$directors): ?>
-        <p class="mt-4 text-sm text-muted-foreground">No board accounts yet.</p>
-    <?php else: ?>
-        <div class="mt-5 overflow-x-auto rounded-lg border border-border">
-            <table class="w-full min-w-[520px] border-collapse">
+        <?php if (!$staff): ?>
+            <?php
+            $userFilters = ['q' => $q, 'department_id' => $filterDept, 'active' => $filterActive !== 'all' ? $filterActive : null];
+            $userActive = [];
+            if ($q !== '') {
+                $userActive['“' . $q . '”'] = 'q';
+            }
+            foreach ($departments as $dept) {
+                if ((int) $dept['id'] === $filterDept) {
+                    $userActive[(string) $dept['name']] = 'department_id';
+                }
+            }
+            if ($filterActive !== 'all') {
+                $userActive[$filterActive === '1' ? 'active only' : 'inactive only'] = 'active';
+            }
+            ?>
+            <?= ui_filtered_empty('staff accounts', 'manager/users.php', $userFilters, $userActive, 'Create the first staff account with the form above.') ?>
+        <?php else: ?>
+        <div class="emp-table-wrap">
+            <table class="emp-table usr-table">
                 <thead>
                     <tr>
                         <th class="<?= e(ui_th()) ?>">Name</th>
-                        <th class="<?= e(ui_th()) ?>">Username</th>
-                        <th class="<?= e(ui_th()) ?>">Position</th>
-                        <th class="<?= e(ui_th()) ?>">Status</th>
                         <th class="<?= e(ui_th()) ?>" style="width:1%;text-align:right">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                <?php foreach ($directors as $d): ?>
-                    <tr class="odd:bg-card even:bg-muted/40">
-                        <td class="<?= e(ui_td()) ?> font-medium"><?= e($d['name']) ?></td>
-                        <td class="<?= e(ui_td()) ?>"><code><?= e($d['username']) ?></code></td>
-                        <td class="<?= e(ui_td()) ?>"><?= e((string) ($d['position'] !== '' ? $d['position'] : 'Board of Director')) ?></td>
-                        <td class="<?= e(ui_td()) ?>"><?= (int) $d['active'] === 1 ? 'Active' : 'Inactive' ?></td>
+                <?php foreach ($staff as $s): ?>
+                    <?php
+                    $isActive = (int) ($s['active'] ?? 0) === 1;
+                    $staffPayload = [
+                        'id' => (int) $s['id'],
+                        'name' => (string) $s['name'],
+                        'username' => (string) $s['username'],
+                        'department_id' => (string) ((int) ($s['department_id'] ?? 0) ?: ''),
+                        'position' => (string) ($s['position'] ?? ''),
+                        'joined_on' => (string) ($s['joined_on'] ?? ''),
+                        'hired_on' => (string) ($s['hired_on'] ?? ''),
+                        'active' => $isActive ? '1' : '0',
+                        'must_change_password' => !empty($s['must_change_password']) ? '1' : '0',
+                    ];
+                    ?>
+                    <tr>
                         <td class="<?= e(ui_td()) ?>">
-                            <div class="flex justify-end gap-2">
-                                <form method="post">
+                            <span class="usr-name"><?= e($s['name']) ?></span>
+                            <div class="usr-meta">
+                                <code class="usr-code"><?= e($s['username']) ?></code>
+                                <?php if (!empty($s['department_name'])): ?>
+                                    <span>· <?= e((string) $s['department_name']) ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($s['position'])): ?>
+                                    <span>· <?= e((string) $s['position']) ?></span>
+                                <?php endif; ?>
+                                <?= usr_pill($isActive ? 'ok' : 'muted', $isActive ? 'Active' : 'Inactive') ?>
+                                <?php if (!empty($s['must_change_password'])): ?>
+                                    <?= usr_pill('warn', 'Must change pwd') ?>
+                                <?php endif; ?>
+                            </div>
+                        </td>
+                        <td class="<?= e(ui_td()) ?>">
+                            <div class="usr-actions">
+                                <button
+                                    type="button"
+                                    class="dash-btn dash-btn-secondary"
+                                    data-edit-staff="<?= e(json_encode($staffPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)) ?>"
+                                >Edit</button>
+                                <form method="post" class="m-0 inline" onsubmit="return confirm('Reset to a temporary password? They must change it on next login.');">
                                     <?= csrf_field() ?>
-                                    <input type="hidden" name="action" value="reset_director_password">
-                                    <input type="hidden" name="id" value="<?= (int) $d['id'] ?>">
-                                    <button class="<?= e(ui_btn('secondary')) ?>" type="submit">Reset pwd</button>
+                                    <input type="hidden" name="action" value="reset_password">
+                                    <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
+                                    <button class="dash-btn dash-btn-secondary" type="submit">Reset</button>
                                 </form>
-                                <form method="post">
+                                <form method="post" class="m-0 inline" onsubmit="return confirm(<?= $isActive ? "'Deactivate this staff member? They will not be able to sign in.'" : "'Reactivate this staff member?'" ?>);">
                                     <?= csrf_field() ?>
-                                    <input type="hidden" name="action" value="toggle_director">
-                                    <input type="hidden" name="id" value="<?= (int) $d['id'] ?>">
-                                    <button class="<?= e(ui_btn('secondary')) ?>" type="submit"><?= (int) $d['active'] === 1 ? 'Deactivate' : 'Activate' ?></button>
+                                    <input type="hidden" name="action" value="toggle_active">
+                                    <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
+                                    <button class="dash-btn <?= $isActive ? 'dash-btn-secondary usr-btn-danger' : 'dash-btn-primary' ?>" type="submit">
+                                        <?= $isActive ? 'Deactivate' : 'Activate' ?>
+                                    </button>
                                 </form>
                             </div>
                         </td>
@@ -487,125 +643,10 @@ $nextUsername = generate_staff_username();
                 </tbody>
             </table>
         </div>
-    <?php endif; ?>
-</section>
-
-<section class="<?= e(ui_panel()) ?>">
-    <h2 class="mb-4 text-lg font-semibold tracking-tight text-foreground">Existing staff</h2>
-    <form method="get" class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-        <label class="<?= e(ui_label()) ?>">Search
-            <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, employee ID, or position">
-        </label>
-        <label class="<?= e(ui_label()) ?>">Department
-            <select class="<?= e(ui_input()) ?>" name="department_id">
-                <option value="0">All departments</option>
-                <?php foreach ($departments as $dept): ?>
-                    <option value="<?= (int) $dept['id'] ?>" <?= $filterDept === (int) $dept['id'] ? 'selected' : '' ?>><?= e($dept['name']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <label class="<?= e(ui_label()) ?>">Status
-            <select class="<?= e(ui_input()) ?>" name="active">
-                <option value="all" <?= $filterActive === 'all' ? 'selected' : '' ?>>All</option>
-                <option value="1" <?= $filterActive === '1' ? 'selected' : '' ?>>Active</option>
-                <option value="0" <?= $filterActive === '0' ? 'selected' : '' ?>>Inactive</option>
-            </select>
-        </label>
-        <button class="<?= e(ui_btn()) ?>" type="submit">Search</button>
-    </form>
-
-    <?php if (!$staff): ?>
-        <?php
-        $userFilters = ['q' => $q, 'department_id' => $filterDept, 'active' => $filterActive !== 'all' ? $filterActive : null];
-        $userActive = [];
-        if ($q !== '') {
-            $userActive['“' . $q . '”'] = 'q';
-        }
-        foreach ($departments as $dept) {
-            if ((int) $dept['id'] === $filterDept) {
-                $userActive[(string) $dept['name']] = 'department_id';
-            }
-        }
-        if ($filterActive !== 'all') {
-            $userActive[$filterActive === '1' ? 'active only' : 'inactive only'] = 'active';
-        }
-        ?>
-        <?= ui_filtered_empty('staff accounts', 'manager/users.php', $userFilters, $userActive, 'Create the first staff account with the form above.') ?>
-    <?php else: ?>
-    <div class="overflow-x-auto rounded-lg border border-border">
-        <table class="w-full min-w-[640px] border-collapse">
-            <thead>
-                <tr>
-                    <th class="<?= e(ui_th()) ?>">Name</th>
-                    <th class="<?= e(ui_th()) ?>" style="width:1%;text-align:right">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-            <?php foreach ($staff as $s): ?>
-                <?php
-                $isActive = (int) ($s['active'] ?? 0) === 1;
-                $staffPayload = [
-                    'id' => (int) $s['id'],
-                    'name' => (string) $s['name'],
-                    'username' => (string) $s['username'],
-                    'department_id' => (string) ((int) ($s['department_id'] ?? 0) ?: ''),
-                    'position' => (string) ($s['position'] ?? ''),
-                    'joined_on' => (string) ($s['joined_on'] ?? ''),
-                    'hired_on' => (string) ($s['hired_on'] ?? ''),
-                    'active' => $isActive ? '1' : '0',
-                    'must_change_password' => !empty($s['must_change_password']) ? '1' : '0',
-                ];
-                ?>
-                <tr class="odd:bg-card even:bg-muted/40">
-                    <td class="<?= e(ui_td()) ?>">
-                        <div class="font-medium text-foreground"><?= e($s['name']) ?></div>
-                        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                            <code class="text-foreground/80"><?= e($s['username']) ?></code>
-                            <?php if (!empty($s['department_name'])): ?>
-                                <span>· <?= e((string) $s['department_name']) ?></span>
-                            <?php endif; ?>
-                            <?php if (!empty($s['position'])): ?>
-                                <span>· <?= e((string) $s['position']) ?></span>
-                            <?php endif; ?>
-                            <?= $isActive
-                                ? ui_badge('present', 'Active')
-                                : ui_badge('secondary', 'Inactive') ?>
-                            <?php if (!empty($s['must_change_password'])): ?>
-                                <?= ui_badge('pending', 'Must change pwd') ?>
-                            <?php endif; ?>
-                        </div>
-                    </td>
-                    <td class="<?= e(ui_td()) ?>" style="width:1%;white-space:nowrap">
-                        <div class="flex items-center justify-end gap-2">
-                            <button
-                                type="button"
-                                class="<?= e(ui_btn('secondary')) ?> !w-auto"
-                                data-edit-staff="<?= e(json_encode($staffPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)) ?>"
-                            >Edit</button>
-                            <form method="post" class="m-0 inline" onsubmit="return confirm('Reset to a temporary password? They must change it on next login.');">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="reset_password">
-                                <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
-                                <button class="<?= e(ui_btn('outline')) ?> !w-auto" type="submit">Reset</button>
-                            </form>
-                            <form method="post" class="m-0 inline" onsubmit="return confirm(<?= $isActive ? "'Deactivate this staff member? They will not be able to sign in.'" : "'Reactivate this staff member?'" ?>);">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="toggle_active">
-                                <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
-                                <button class="<?= e(ui_btn($isActive ? 'danger' : 'primary')) ?> !w-auto" type="submit">
-                                    <?= $isActive ? 'Deactivate' : 'Activate' ?>
-                                </button>
-                            </form>
-                        </div>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-    <?php endif; ?>
-    <?php render_pagination('manager/users.php', $pager, $queryExtra, 'Users pagination'); ?>
-</section>
+        <?php endif; ?>
+        <?php render_pagination('manager/users.php', $pager, $queryExtra, 'Users pagination'); ?>
+    </section>
+</div>
 
 <div id="staff-edit-modal" class="fixed inset-0 z-[110] hidden" role="dialog" aria-modal="true" aria-labelledby="staff-edit-title" hidden>
     <div class="absolute inset-0 bg-foreground/50 backdrop-blur-[2px]" data-staff-edit-close aria-hidden="true"></div>
@@ -625,7 +666,7 @@ $nextUsername = generate_staff_username();
                     </label>
                     <label class="<?= e(ui_label()) ?>">Employee ID <span class="font-normal text-muted-foreground">(username)</span>
                         <input class="<?= e(ui_input()) ?>" type="text" name="employee_no" id="edit-staff-username" maxlength="12" required>
-                        <span class="mt-1 block text-xs font-normal text-muted-foreground">Badge format <code class="text-foreground">WISC-000000</code>. Old usernames still work until changed.</span>
+                        <span class="usr-hint">Badge format <code class="text-foreground">WISC-000000</code>. Old usernames still work until changed.</span>
                     </label>
                     <label class="<?= e(ui_label()) ?>">Department
                         <select class="<?= e(ui_input()) ?>" name="department_id" id="edit-staff-department" required>
@@ -640,18 +681,18 @@ $nextUsername = generate_staff_username();
                     </label>
                     <label class="<?= e(ui_label()) ?>">Hire date <span class="font-normal text-muted-foreground">(optional)</span>
                         <input class="<?= e(ui_input()) ?>" type="date" name="hired_on" id="edit-staff-hired" min="1970-01-01" max="<?= e(today_date()) ?>">
-                        <span class="mt-1 block text-xs font-normal text-muted-foreground">Company hire date, any year. Records only.</span>
+                        <span class="usr-hint">Company hire date, any year. Records only.</span>
                     </label>
                     <label class="<?= e(ui_label()) ?>">DASW start date
                         <input class="<?= e(ui_input()) ?>" type="date" name="joined_on" id="edit-staff-joined" max="<?= e(now_dt()->modify('+90 days')->format('Y-m-d')) ?>" required>
-                        <span class="mt-1 block text-xs font-normal text-muted-foreground">Attendance counts from this day. A new date cannot be more than <?= DASW_START_BACKDATE_DAYS ?> days back.</span>
+                        <span class="usr-hint">Attendance counts from this day. A new date cannot be more than <?= DASW_START_BACKDATE_DAYS ?> days back.</span>
                     </label>
                     <label class="<?= e(ui_label()) ?> flex items-center gap-2 font-semibold">
                         <input type="checkbox" name="active" id="edit-staff-active" class="h-4 w-4 rounded border-input text-primary focus:ring-ring" value="1">
                         Active
                     </label>
                     <label class="<?= e(ui_label()) ?>">New password
-                        <input class="<?= e(ui_input()) ?>" type="password" name="password" id="edit-staff-password" placeholder="Leave blank to keep" minlength="8" maxlength="72" autocomplete="new-password">
+                        <input class="<?= e(ui_input()) ?>" type="password" name="password" id="edit-staff-password" placeholder="Leave blank to keep" minlength="6" maxlength="72" autocomplete="new-password">
                     </label>
                     <label class="<?= e(ui_label()) ?> flex items-center gap-2 font-semibold">
                         <input type="checkbox" name="must_change_password" id="edit-staff-must-change" value="1" class="h-4 w-4 rounded border-input text-primary focus:ring-ring">
@@ -659,8 +700,8 @@ $nextUsername = generate_staff_username();
                     </label>
                 </div>
                 <div class="mt-auto flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-card px-5 py-4 sm:flex-row sm:justify-end">
-                    <button type="button" class="<?= e(ui_btn('secondary')) ?> w-full sm:w-auto" data-staff-edit-close>Cancel</button>
-                    <button type="submit" class="<?= e(ui_btn('primary')) ?> w-full sm:w-auto">Save changes</button>
+                    <button type="button" class="dash-btn dash-btn-secondary w-full sm:w-auto" data-staff-edit-close>Cancel</button>
+                    <button type="submit" class="dash-btn dash-btn-primary w-full sm:w-auto">Save changes</button>
                 </div>
             </form>
         </div>

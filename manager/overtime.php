@@ -107,58 +107,97 @@ if ($viewId > 0) {
     }
 }
 
+function ot_pill(string $variant, string $text): string
+{
+    return '<span class="dash-pill dash-pill-' . e($variant) . '">' . e($text) . '</span>';
+}
+
+function ot_status_variant(string $status): string
+{
+    return match ($status) {
+        'approved' => 'ok',
+        'rejected' => 'bad',
+        'pending' => 'warn',
+        default => 'muted',
+    };
+}
+
 render_header('Overtime', $user);
 ?>
-<section class="<?= e(ui_panel()) ?>">
-    <div class="<?= e(ui_card_header()) ?>">
-        <h1 class="<?= e(ui_card_title()) ?>">Overtime accomplishment</h1>
-        <p class="<?= e(ui_card_desc()) ?>">Staff file the evening scope of work. <?= $canApprove ? 'Approve it here so the day is marked overtime.' : 'View only.' ?></p>
-    </div>
-    <div class="mt-4 flex flex-wrap gap-2">
-        <?php foreach (['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'all' => 'All'] as $key => $label): ?>
-            <a href="<?= e(filter_url('manager/overtime.php', ['status' => $key] + $listQuery, [])) ?>">
-                <?= ui_pill($status === $key ? 'submitted' : 'due', $label . ' · ' . (int) ($otCounts[$key] ?? 0)) ?>
-            </a>
-        <?php endforeach; ?>
-    </div>
-    <form method="get" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
-        <input type="hidden" name="status" value="<?= e($status) ?>">
-        <label class="<?= e(ui_label()) ?> lg:col-span-2">Search
-            <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, employee ID, or position">
-        </label>
-        <label class="<?= e(ui_label()) ?>">Department
-            <select class="<?= e(ui_input()) ?>" name="department_id">
-                <option value="0">All departments</option>
-                <?php foreach ($departments as $dept): ?>
-                    <option value="<?= (int) $dept['id'] ?>" <?= $deptFilter === (int) $dept['id'] ? 'selected' : '' ?>><?= e((string) $dept['name']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <label class="<?= e(ui_label()) ?>">From
-            <input class="<?= e(ui_input()) ?>" type="date" name="from" value="<?= e($from) ?>">
-        </label>
-        <label class="<?= e(ui_label()) ?>">To
-            <input class="<?= e(ui_input()) ?>" type="date" name="to" value="<?= e($to) ?>">
-        </label>
-        <div class="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-5 lg:max-w-xs">
-            <button class="<?= e(ui_btn()) ?>" type="submit">Apply</button>
-            <a class="<?= e(ui_btn('secondary')) ?>" href="<?= e(base_url('manager/overtime.php?status=' . $status)) ?>">Reset</a>
+<div class="dash ot">
+    <section class="dash-hero">
+        <div class="dash-hero-grid">
+            <div class="dash-hero-copy">
+                <p class="dash-kicker"><span class="dash-dot"></span><?= $canApprove ? 'HR overtime' : 'View only' ?></p>
+                <h1>Overtime <em>accomplishment</em></h1>
+                <p class="dash-lede">Staff file the evening scope of work. <?= $canApprove ? 'Approve it here so the day is marked overtime.' : 'View only.' ?></p>
+            </div>
+            <aside class="dash-hero-card">
+                <p class="dash-hero-card-label">Pending review</p>
+                <strong><?= (int) ($otCounts['pending'] ?? 0) ?></strong>
+                <p><?= (int) ($otCounts['approved'] ?? 0) ?> approved · <?= (int) ($otCounts['rejected'] ?? 0) ?> rejected</p>
+            </aside>
         </div>
-    </form>
-</section>
+    </section>
+
+    <div class="dash-hazard"></div>
+
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>Queue</p>
+                <h2>Overtime reports</h2>
+            </div>
+        </div>
+        <div class="ot-tabs">
+            <?php foreach (['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'all' => 'All'] as $key => $label): ?>
+                <a class="ot-tab<?= $status === $key ? ' is-active' : '' ?>" href="<?= e(filter_url('manager/overtime.php', ['status' => $key] + $listQuery, [])) ?>">
+                    <span><?= e($label) ?></span><span class="ot-tab-count"><?= (int) ($otCounts[$key] ?? 0) ?></span>
+                </a>
+            <?php endforeach; ?>
+        </div>
+        <form method="get" class="ot-filters">
+            <input type="hidden" name="status" value="<?= e($status) ?>">
+            <label class="<?= e(ui_label()) ?>">Search
+                <input class="<?= e(ui_input()) ?>" type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, employee ID, or position">
+            </label>
+            <label class="<?= e(ui_label()) ?>">Department
+                <select class="<?= e(ui_input()) ?>" name="department_id">
+                    <option value="0">All departments</option>
+                    <?php foreach ($departments as $dept): ?>
+                        <option value="<?= (int) $dept['id'] ?>" <?= $deptFilter === (int) $dept['id'] ? 'selected' : '' ?>><?= e((string) $dept['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label class="<?= e(ui_label()) ?>">From
+                <input class="<?= e(ui_input()) ?>" type="date" name="from" value="<?= e($from) ?>">
+            </label>
+            <label class="<?= e(ui_label()) ?>">To
+                <input class="<?= e(ui_input()) ?>" type="date" name="to" value="<?= e($to) ?>">
+            </label>
+            <div class="ot-filter-actions">
+                <button class="dash-btn dash-btn-primary" type="submit">Apply</button>
+                <a class="dash-btn dash-btn-secondary" href="<?= e(base_url('manager/overtime.php?status=' . $status)) ?>">Reset</a>
+            </div>
+        </form>
+    </section>
 
 <?php if ($detail): ?>
     <?php $staff = $detail['staff']; ?>
-    <section class="<?= e(ui_panel()) ?>">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <section class="dash-panel">
+        <div class="ot-detail-head">
             <div>
-                <h2 class="text-lg font-semibold"><?= e((string) $staff['name']) ?></h2>
-                <p class="text-sm text-muted-foreground"><?= e((string) $detail['report_date']) ?> · <?= e(ucfirst((string) $detail['status'])) ?></p>
+                <p class="dash-kicker"><span class="dash-dot"></span>Detail</p>
+                <h2 class="ot-detail-name"><?= e((string) $staff['name']) ?></h2>
+                <p class="ot-detail-meta"><?= e((string) $detail['report_date']) ?> · <?= e(ucfirst((string) $detail['status'])) ?></p>
             </div>
-            <a class="<?= e(ui_btn('secondary')) ?>" href="<?= e(base_url('manager/overtime.php?status=' . urlencode($status))) ?>">Back</a>
+            <div class="dash-pills" style="margin-top:0;">
+                <?= ot_pill(ot_status_variant((string) $detail['status']), ucfirst((string) $detail['status'])) ?>
+                <a class="dash-link" href="<?= e(base_url('manager/overtime.php?status=' . urlencode($status))) ?>">← Back</a>
+            </div>
         </div>
         <?php if (!empty($detail['manager_note'])): ?>
-            <p class="mb-3 text-sm text-muted-foreground">Note: <?= e((string) $detail['manager_note']) ?></p>
+            <p class="ot-note">Note: <?= e((string) $detail['manager_note']) ?></p>
         <?php endif; ?>
     </section>
     <?php
@@ -172,27 +211,39 @@ render_header('Overtime', $user);
     );
     ?>
     <?php if ($canApprove && (string) $detail['status'] === 'pending'): ?>
-    <section class="<?= e(ui_panel()) ?>">
-        <form method="post" class="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <div>
+                <p class="dash-kicker"><span class="dash-dot"></span>Decision</p>
+                <h2>Approve or reject</h2>
+            </div>
+        </div>
+        <form method="post" class="ot-decision">
             <?= csrf_field() ?>
             <input type="hidden" name="id" value="<?= (int) $detail['id'] ?>">
-            <label class="<?= e(ui_label()) ?>">Note
+            <label class="ot-decision-note <?= e(ui_label()) ?>">Note
                 <input class="<?= e(ui_input()) ?>" type="text" name="manager_note" maxlength="255" placeholder="Optional">
             </label>
-            <button class="<?= e(ui_btn()) ?>" type="submit" name="action" value="approve">Approve</button>
-            <button class="<?= e(ui_btn('secondary')) ?>" type="submit" name="action" value="reject">Reject</button>
+            <button class="dash-btn dash-btn-primary" type="submit" name="action" value="approve">Approve</button>
+            <button class="dash-btn dash-btn-secondary ot-btn-reject" type="submit" name="action" value="reject">Reject</button>
         </form>
     </section>
     <?php endif; ?>
 <?php endif; ?>
 
-<section class="<?= e(ui_panel()) ?>">
-    <h2 class="mb-4 text-lg font-semibold tracking-tight">Reports</h2>
+<section class="dash-panel">
+    <div class="dash-panel-head">
+        <div>
+            <p class="dash-kicker"><span class="dash-dot"></span>List</p>
+            <h2>Reports</h2>
+        </div>
+        <span class="dash-chip"><?= count($reports) ?> shown</span>
+    </div>
     <?php if (!$reports): ?>
         <?= ui_filtered_empty('overtime reports', 'manager/overtime.php', $listQuery, $activeFilters, 'Overtime reports appear here once staff file them.') ?>
     <?php else: ?>
-        <div class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full min-w-[640px] border-collapse">
+        <div class="emp-table-wrap">
+            <table class="emp-table ot-table">
                 <thead>
                     <tr>
                         <th class="<?= e(ui_th()) ?>">Employee</th>
@@ -206,14 +257,14 @@ render_header('Overtime', $user);
                 <?php foreach ($reports as $row): ?>
                     <tr>
                         <td class="<?= e(ui_td()) ?>">
-                            <div class="font-medium"><?= e((string) $row['name']) ?></div>
-                            <div class="text-xs text-muted-foreground"><?= e((string) ($row['department_name'] ?? '')) ?></div>
+                            <span class="ot-name"><?= e((string) $row['name']) ?></span>
+                            <span class="ot-dept"><?= e((string) ($row['department_name'] ?? '')) ?></span>
                         </td>
                         <td class="<?= e(ui_td()) ?>"><?= e((string) $row['report_date']) ?></td>
                         <td class="<?= e(ui_td()) ?>"><?= e(substr((string) $row['time_in'], 0, 5)) ?>–<?= e(substr((string) $row['time_out'], 0, 5)) ?></td>
-                        <td class="<?= e(ui_td()) ?>"><?= e(ucfirst((string) $row['status'])) ?></td>
+                        <td class="<?= e(ui_td()) ?>"><?= ot_pill(ot_status_variant((string) $row['status']), ucfirst((string) $row['status'])) ?></td>
                         <td class="<?= e(ui_td()) ?>">
-                            <a class="font-medium text-primary hover:underline" href="<?= e(base_url('manager/overtime.php?' . http_build_query($listQuery + ['id' => (int) $row['id']]))) ?>">Open</a>
+                            <a class="ot-open" href="<?= e(base_url('manager/overtime.php?' . http_build_query($listQuery + ['id' => (int) $row['id']]))) ?>">Open</a>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -225,4 +276,5 @@ render_header('Overtime', $user);
         render_pagination('manager/overtime.php', $pager, $listQuery, 'Overtime pagination');
     } ?>
 </section>
+</div>
 <?php render_footer(); ?>

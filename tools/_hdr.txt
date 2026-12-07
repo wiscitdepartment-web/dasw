@@ -1,0 +1,12 @@
+HTTP/1.1 200 OK
+Date: Tue, 10 Nov 2026 01:50:43 GMT
+Server: Apache/2.4.65 (Win64) OpenSSL/3.5.1 PHP/8.3.36
+X-Powered-By: PHP/8.3.36
+X-Content-Type-Options: nosniff
+Cache-Control: no-store, no-cache, must-revalidate
+Set-Cookie: PHPSESSID=6u6qcdf7g8155v0036tnjlglhf; path=/
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Pragma: no-cache
+Content-Length: 103
+Content-Type: application/json; charset=utf-8
+

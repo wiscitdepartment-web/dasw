@@ -58,6 +58,24 @@ One file holds both the local and the live settings; DASW picks the block from t
 - Upload `config/app.local.php` together with `config/.htaccess`. Never upload `config/app.local.example.php`.
 - **Remove the unused `semaphore` and `telegram` blocks** from `config/app.local.php`. No DASW code uses them, so they are just stored secrets. If this file (or `DASW.zip`) was ever shared, revoke the Telegram bot token in @BotFather and regenerate the Semaphore API key.
 
+### 3.1b Ask Warlen chatbot (optional)
+
+Floating **Ask Warlen** widget on the public site and DASW portal answers only from the company profile (`docs/company-profile.txt` / `docs/company-profile-chunks.json`).
+
+Default provider is **Groq** (free tier, OpenAI-compatible HTTPS) so it works on **InfinityFree** without a local LLM. Optional: set `chat_provider` to `openai` if you prefer paid OpenAI.
+
+| Key | Value |
+|---|---|
+| `chat_provider` | `groq` (default) or `openai` |
+| `chat_api_key` | Free key from [console.groq.com/keys](https://console.groq.com/keys) (never commit) |
+| `chat_model` | `openai/gpt-oss-20b` (Groq free-tier default) |
+
+- Set the key in both `local` and `live` blocks of `config/app.local.php`. Empty key → “Chat unavailable”.
+- After updating `docs/company-profile.pdf`, refresh the text extract and chunks:
+  - Prefer editing `docs/company-profile.txt` (image-only PDFs need OCR), then run `php tools/extract_company_profile.php`.
+  - On Windows, optional OCR path: `tools/render_pdf_pages.ps1` then `tools/ocr_pdf_pages.ps1`, clean into `company-profile.txt`, then re-run the extract script.
+- Ensure `storage/chat_rate/` is writable (rate limit: ~20 questions / 15 minutes per IP). Keep `storage/.htaccess` denying web access.
+
 ### 3.2 Website contact form (optional, only for `contact.php`)
 
 `send.php` always saves each inquiry as a text file in `site/inquiries/`. It also tries to email it and to save it to the Deka portal database. Those two need:
