@@ -12,7 +12,7 @@ declare(strict_types=1);
 $isRender = isset($_SERVER['RENDER']) || (isset($_SERVER['HTTP_HOST']) && str_contains((string) $_SERVER['HTTP_HOST'], 'onrender.com'));
 
 if ($isRender) {
-    // Render: use environment variables
+    // Render: use environment variables, base_path must be empty since DocumentRoot points to DASW
     return [
         'db' => [
             'host' => getenv('DB_HOST') ?: '127.0.0.1',
@@ -25,7 +25,7 @@ if ($isRender) {
             'ssl_ca' => getenv('DB_SSL_CA') ?: '',
         ],
         'app_name' => 'DASW',
-        'base_path' => getenv('BASE_PATH') ?: '/DASW',
+        'base_path' => '', // Always empty on Render since DocumentRoot points to DASW
         'chat_provider' => getenv('CHAT_PROVIDER') ?: 'groq',
         'chat_api_key' => getenv('CHAT_API_KEY') ?: '',
         'chat_model' => getenv('CHAT_MODEL') ?: 'openai/gpt-oss-20b',
