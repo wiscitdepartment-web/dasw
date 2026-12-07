@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: dasw
+    runtime: php
+    plan: free
+    buildCommand: ""
+    startCommand: "php -S 0.0.0.0:$PORT -t ."
+    envVars:
+      - key: PHP_VERSION
+        value: "8.2"
+      - key: APP_ENV
+        value: "live"
+      - key: DB_HOST
+        value: "mysql-2b569c33-wiscitdepartment-51b9.l.aivencloud.com"
+      - key: DB_PORT
+        value: "27615"
+      - key: DB_NAME
+        value: "defaultdb"
+      - key: DB_USER
+        value: "avnadmin"
+      - key: DB_PASS
+        sync: false  # Set in Render dashboard
+      - key: DB_SSL_MODE
+        value: "REQUIRED"
+      - key: CHAT_API_KEY
+        sync: false  # Set in Render dashboard
+      - key: CHAT_PROVIDER
+        value: "groq"
+      - key: CHAT_MODEL
+        value: "openai/gpt-oss-20b"
+      - key: BASE_PATH
+        value: ""

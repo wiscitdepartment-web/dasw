@@ -110,6 +110,10 @@ function db(): PDO
     $pass = (string) ($cfg['pass'] ?? '');
     $charset = (string) ($cfg['charset'] ?? 'utf8mb4');
     $port = (int) ($cfg['port'] ?? 3306);
+    $sslMode = (string) ($cfg['ssl_mode'] ?? '');
+    $sslCa = (string) ($cfg['ssl_ca'] ?? '');
+    $sslCert = (string) ($cfg['ssl_cert'] ?? '');
+    $sslKey = (string) ($cfg['ssl_key'] ?? '');
 
     // InfinityFree: never use localhost — use sql###.infinityfree.com from the panel
     if ($host === 'localhost' || $host === '127.0.0.1') {
@@ -128,13 +132,32 @@ function db(): PDO
         $charset
     );
 
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        // true = more compatible on shared hosts / MariaDB
+        PDO::ATTR_EMULATE_PREPARES => true,
+    ];
+
+    // Aiven and other SSL-required databases
+    if ($sslMode === 'REQUIRED' || $sslCa !== '') {
+        if ($sslCa !== '' && is_file($sslCa)) {
+            $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+        }
+        if ($sslCert !== '' && is_file($sslCert)) {
+            $options[PDO::MYSQL_ATTR_SSL_CERT] = $sslCert;
+        }
+        if ($sslKey !== '' && is_file($sslKey)) {
+            $options[PDO::MYSQL_ATTR_SSL_KEY] = $sslKey;
+        }
+        // If no CA cert provided, use REQUIRE without verification (less secure but works for testing)
+        if ($sslCa === '') {
+            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+        }
+    }
+
     try {
-        $pdo = new PDO($dsn, $user, $pass, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            // true = more compatible on shared hosts / MariaDB
-            PDO::ATTR_EMULATE_PREPARES => true,
-        ]);
+        $pdo = new PDO($dsn, $user, $pass, $options);
     } catch (PDOException $e) {
         throw new RuntimeException(
             'MySQL connect failed (' . $host . ' / ' . $name . '): ' . $e->getMessage(),
