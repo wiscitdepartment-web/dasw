@@ -1,13 +1,11 @@
 services:
   - type: web
     name: dasw
-    runtime: php
+    runtime: docker
     plan: free
-    buildCommand: ""
-    startCommand: "php -S 0.0.0.0:$PORT -t ."
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
     envVars:
-      - key: PHP_VERSION
-        value: "8.2"
       - key: APP_ENV
         value: "live"
       - key: DB_HOST
