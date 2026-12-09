@@ -16,7 +16,7 @@ function resend_send_email(string $to, string $subject, string $htmlContent, arr
     $url = 'https://api.resend.com/emails';
 
     $payload = array_merge([
-        'from' => $options['from'] ?? getenv('RESEND_FROM_EMAIL') ?: 'DASW <no-reply@' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . '>',
+        'from' => $options['from'] ?? getenv('RESEND_FROM_EMAIL') ?: 'DASW <onboarding@resend.dev>',
         'to' => $to,
         'subject' => $subject,
         'html' => $htmlContent,

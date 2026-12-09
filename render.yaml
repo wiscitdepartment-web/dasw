@@ -31,4 +31,4 @@ services:
       - key: RESEND_API_KEY
         sync: false  # Set in Render dashboard
       - key: RESEND_FROM_EMAIL
-        value: "DASW <no-reply@dasw-k2e0.onrender.com>"
+        value: "DASW <onboarding@resend.dev>"
