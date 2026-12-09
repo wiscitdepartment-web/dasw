@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/resend.php';
 
 $user = require_manager();
 $departments = db()->query('SELECT id, name FROM departments ORDER BY name')->fetchAll();
@@ -51,9 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sameName->execute([$f['name']]);
         $password = generate_temp_password();
         db()->prepare(
-            "INSERT INTO users (name, username, password_hash, role, department_id, position, active, must_change_password, joined_on)
-             VALUES (?, ?, ?, 'staff', ?, ?, 1, 1, ?)"
-        )->execute([$f['name'], $username, password_hash($password, PASSWORD_DEFAULT), $f['department_id'], $f['position'], $f['joined_on']]);
+            "INSERT INTO users (name, username, password_hash, role, department_id, position, email, active, must_change_password, joined_on)
+             VALUES (?, ?, ?, 'staff', ?, ?, ?, 1, 1, ?)"
+        )->execute([$f['name'], $username, password_hash($password, PASSWORD_DEFAULT), $f['department_id'], $f['position'], $f['email'], $f['joined_on']]);
         $newId = (int) db()->lastInsertId();
         if ($hasHired) {
             db()->prepare('UPDATE users SET hired_on = ? WHERE id = ?')->execute([$f['hired_on'], $newId]);
@@ -61,12 +62,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         db()->prepare(
             "DELETE FROM attendance WHERE user_id = ? AND attendance_date = ? AND status = 'absent' AND marked_by IS NULL AND report_id IS NULL"
         )->execute([$newId, $f['joined_on']]);
+
+        // Send credentials email via Resend
+        $loginUrl = base_url('login.php');
+        if (!empty($f['email'])) {
+            try {
+                send_employee_credentials_email($f['email'], $f['name'], $username, $password, $loginUrl);
+            } catch (Throwable $e) {
+                // Log error but don't fail the user creation
+                error_log('Failed to send credential email: ' . $e->getMessage());
+            }
+        }
+
         flash(
             'success',
             'Staff created. Username (employee no.): ' . $username
             . ' · Temporary password: ' . $password
             . ' — copy both now; they must change the password on first login. First day (' . $f['joined_on'] . ') is grace.'
             . ((int) $sameName->fetchColumn() > 0 ? ' Note: another staff member already has the name ' . $f['name'] . '.' : '')
+            . (!empty($f['email']) ? ' Credentials sent to ' . $f['email'] : ' (No email provided)')
         );
     } elseif ($action === 'update') {
         $id = (int) posted_text($_POST, 'id');
@@ -120,8 +134,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
-                "UPDATE users SET name = ?, username = ?, department_id = ?, position = ?, active = ?, joined_on = ? WHERE id = ? AND role = 'staff'"
-            )->execute([$f['name'], $newUsername, $f['department_id'], $f['position'], $active, $f['joined_on'], $id]);
+                "UPDATE users SET name = ?, username = ?, department_id = ?, position = ?, email = ?, active = ?, joined_on = ? WHERE id = ? AND role = 'staff'"
+            )->execute([$f['name'], $newUsername, $f['department_id'], $f['position'], $f['email'], $active, $f['joined_on'], $id]);
             if ($hasHired) {
                 $pdo->prepare("UPDATE users SET hired_on = ? WHERE id = ? AND role = 'staff'")->execute([$f['hired_on'], $id]);
             }
@@ -314,7 +328,7 @@ $countStmt->execute($params);
 $total = (int) $countStmt->fetchColumn();
 $pager = paginate($total, 10);
 
-$listSql = "SELECT u.id, u.name, u.username, u.position, u.active, u.department_id, u.joined_on, u.must_change_password, d.name AS department_name" . ($hasHired ? ', u.hired_on' : '') . "
+$listSql = "SELECT u.id, u.name, u.username, u.position, u.email, u.active, u.department_id, u.joined_on, u.must_change_password, d.name AS department_name" . ($hasHired ? ', u.hired_on' : '') . "
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
             WHERE $whereSql
@@ -331,7 +345,7 @@ try {
     $listStmt->execute();
     $staff = $listStmt->fetchAll();
 } catch (Throwable $e) {
-    $listSql = "SELECT u.id, u.name, u.username, u.active, u.department_id, u.joined_on, d.name AS department_name
+    $listSql = "SELECT u.id, u.name, u.username, u.position, u.email, u.active, u.department_id, u.joined_on, d.name AS department_name
                 FROM users u
                 LEFT JOIN departments d ON d.id = u.department_id
                 WHERE $whereSql
@@ -440,6 +454,10 @@ $nextUsername = generate_staff_username();
                 <label class="<?= e(ui_label()) ?>">Position
                     <input class="<?= e(ui_input()) ?>" type="text" name="position" placeholder="e.g. IT Staff, Welder, Foreman" maxlength="80" required>
                     <span class="usr-hint">Printed on the Advance and accomplishment forms.</span>
+                </label>
+                <label class="<?= e(ui_label()) ?>">Email <span class="font-normal text-muted-foreground">(optional)</span>
+                    <input class="<?= e(ui_input()) ?>" type="email" name="email" placeholder="employee@example.com" maxlength="255">
+                    <span class="usr-hint">Account credentials will be sent to this email automatically.</span>
                 </label>
                 <label class="<?= e(ui_label()) ?>">Hire date <span class="font-normal text-muted-foreground">(optional)</span>
                     <input class="<?= e(ui_input()) ?>" type="date" name="hired_on" min="1970-01-01" max="<?= e(today_date()) ?>">
@@ -592,6 +610,7 @@ $nextUsername = generate_staff_username();
                         'username' => (string) $s['username'],
                         'department_id' => (string) ((int) ($s['department_id'] ?? 0) ?: ''),
                         'position' => (string) ($s['position'] ?? ''),
+                        'email' => (string) ($s['email'] ?? ''),
                         'joined_on' => (string) ($s['joined_on'] ?? ''),
                         'hired_on' => (string) ($s['hired_on'] ?? ''),
                         'active' => $isActive ? '1' : '0',
@@ -679,6 +698,10 @@ $nextUsername = generate_staff_username();
                     <label class="<?= e(ui_label()) ?>">Position
                         <input class="<?= e(ui_input()) ?>" type="text" name="position" id="edit-staff-position" placeholder="e.g. IT Staff" maxlength="80" required>
                     </label>
+                    <label class="<?= e(ui_label()) ?>">Email <span class="font-normal text-muted-foreground">(optional)</span>
+                        <input class="<?= e(ui_input()) ?>" type="email" name="email" id="edit-staff-email" placeholder="employee@example.com" maxlength="255">
+                        <span class="usr-hint">Update to send credential emails.</span>
+                    </label>
                     <label class="<?= e(ui_label()) ?>">Hire date <span class="font-normal text-muted-foreground">(optional)</span>
                         <input class="<?= e(ui_input()) ?>" type="date" name="hired_on" id="edit-staff-hired" min="1970-01-01" max="<?= e(today_date()) ?>">
                         <span class="usr-hint">Company hire date, any year. Records only.</span>
@@ -721,6 +744,7 @@ $nextUsername = generate_staff_username();
         document.getElementById('edit-staff-username').value = data.username || '';
         document.getElementById('edit-staff-department').value = data.department_id || '';
         document.getElementById('edit-staff-position').value = data.position || '';
+        document.getElementById('edit-staff-email').value = data.email || '';
         document.getElementById('edit-staff-joined').value = data.joined_on || '';
         document.getElementById('edit-staff-hired').value = data.hired_on || '';
         document.getElementById('edit-staff-active').checked = data.active === '1';

@@ -28,3 +28,7 @@ services:
         value: "openai/gpt-oss-20b"
       - key: BASE_PATH
         value: ""
+      - key: RESEND_API_KEY
+        sync: false  # Set in Render dashboard
+      - key: RESEND_FROM_EMAIL
+        value: "DASW <no-reply@dasw-k2e0.onrender.com>"

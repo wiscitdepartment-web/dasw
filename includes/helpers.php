@@ -862,6 +862,7 @@ function validate_staff_input(array $post, ?string $currentJoinedOn = null): arr
         'position' => clean_line(posted_text($post, 'position')),
         'joined_on' => posted_text($post, 'joined_on'),
         'hired_on' => $hired === '' ? null : $hired,
+        'email' => clean_line(posted_text($post, 'email')),
     ];
     $error = person_name_error($clean['name']);
     if ($error === null) {
@@ -873,6 +874,9 @@ function validate_staff_input(array $post, ?string $currentJoinedOn = null): arr
     }
     if ($error === null && ($clean['position'] === '' || mb_strlen($clean['position']) > 80)) {
         $error = $clean['position'] === '' ? 'Position is required (it prints on the QF forms).' : 'Position must be 80 characters or fewer.';
+    }
+    if ($error === null && $clean['email'] !== '' && !filter_var($clean['email'], FILTER_VALIDATE_EMAIL)) {
+        $error = 'Enter a valid email address, or leave it blank.';
     }
     if ($error === null && $clean['hired_on'] !== null) {
         if (!valid_ymd($clean['hired_on'])) {
