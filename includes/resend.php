@@ -114,7 +114,8 @@ function send_employee_credentials_email(string $to, string $name, string $usern
 HTML;
 
     try {
-        resend_send_email($to, 'Your DASW Account Credentials', $html);
+        $result = resend_send_email($to, 'Your DASW Account Credentials', $html);
+        error_log('Resend email sent successfully to ' . $to . ': ' . json_encode($result));
     } catch (Throwable $e) {
         // Log error but don't fail the user creation
         error_log('Failed to send credential email to ' . $to . ': ' . $e->getMessage());

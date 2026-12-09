@@ -65,12 +65,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Send credentials email via Resend
         $loginUrl = base_url('login.php');
+        $emailSent = false;
+        $emailError = null;
         if (!empty($f['email'])) {
             try {
                 send_employee_credentials_email($f['email'], $f['name'], $username, $password, $loginUrl);
+                $emailSent = true;
             } catch (Throwable $e) {
                 // Log error but don't fail the user creation
-                error_log('Failed to send credential email: ' . $e->getMessage());
+                $emailError = $e->getMessage();
+                error_log('Failed to send credential email: ' . $emailError);
             }
         }
 
@@ -80,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             . ' · Temporary password: ' . $password
             . ' — copy both now; they must change the password on first login. First day (' . $f['joined_on'] . ') is grace.'
             . ((int) $sameName->fetchColumn() > 0 ? ' Note: another staff member already has the name ' . $f['name'] . '.' : '')
-            . (!empty($f['email']) ? ' Credentials sent to ' . $f['email'] : ' (No email provided)')
+            . (!empty($f['email']) ? ($emailSent ? ' Credentials sent to ' . $f['email'] : ' Email failed: ' . ($emailError ?: 'unknown error')) : ' (No email provided)')
         );
     } elseif ($action === 'update') {
         $id = (int) posted_text($_POST, 'id');
