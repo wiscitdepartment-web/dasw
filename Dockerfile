@@ -5,10 +5,8 @@ RUN docker-php-ext-install pdo pdo_mysql && \
     apt-get update && apt-get install -y msmtp ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
-# Configure msmtp for Gmail (will be overridden by environment variables)
-RUN echo "account default\nhost smtp.gmail.com\nport 587\ntls on\ntls_starttls on\nauth on\nuser ${GMAIL_ADDRESS}\npassword ${GMAIL_APP_PASSWORD}\nfrom ${GMAIL_FROM_EMAIL}" > /etc/msmtprc && \
-    chmod 600 /etc/msmtprc && \
-    echo "sendmail_path = /usr/bin/msmtp -t -i" > /usr/local/etc/php/conf.d/sendmail.ini
+# Configure PHP to use msmtp for sendmail
+RUN echo "sendmail_path = /usr/bin/msmtp -t -i" > /usr/local/etc/php/conf.d/sendmail.ini
 
 # Set working directory
 WORKDIR /var/www/html
@@ -16,6 +14,9 @@ WORKDIR /var/www/html
 # Create DASW directory and copy files
 RUN mkdir -p /var/www/html/DASW
 COPY . /var/www/html/DASW/
+
+# Make entrypoint script executable
+RUN chmod +x /var/www/html/DASW/docker-entrypoint.sh
 
 # Create writable directories
 RUN mkdir -p /var/www/html/DASW/storage/chat_rate /var/www/html/DASW/uploads/photos /var/www/html/DASW/site/inquiries && \
@@ -32,5 +33,5 @@ RUN sed -i 's|DocumentRoot /var/www/html|DocumentRoot /var/www/html/DASW|' /etc/
 # Expose port 80
 EXPOSE 80
 
-# Start Apache
-CMD ["apache2-foreground"]
+# Use entrypoint script to configure msmtp at runtime
+ENTRYPOINT ["/var/www/html/DASW/docker-entrypoint.sh"]

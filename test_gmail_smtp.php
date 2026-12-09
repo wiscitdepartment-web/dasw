@@ -18,7 +18,19 @@ echo "GMAIL_FROM_EMAIL: " . ($fromEmail ?: "NOT SET") . "\n\n";
 
 // Check if sendmail is configured
 $sendmailPath = ini_get('sendmail_path');
-echo "Sendmail path: " . ($sendmailPath ?: "NOT CONFIGURED") . "\n\n";
+echo "Sendmail path: " . ($sendmailPath ?: "NOT CONFIGURED") . "\n";
+
+// Check if msmtp config exists
+if (file_exists('/etc/msmtprc')) {
+    echo "msmtp config file exists: YES\n";
+    // Show config (without password)
+    $config = file_get_contents('/etc/msmtprc');
+    $configSafe = preg_replace('/password .*/', 'password [HIDDEN]', $config);
+    echo "msmtp config:\n" . str_replace("\n", " // ", $configSafe) . "\n";
+} else {
+    echo "msmtp config file exists: NO\n";
+}
+echo "\n";
 
 // Test if we can send an email
 if ($gmailAddress && $fromEmail && isset($_GET['test_email'])) {

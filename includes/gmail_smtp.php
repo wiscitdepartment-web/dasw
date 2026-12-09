@@ -37,7 +37,12 @@ function gmail_smtp_send_email(string $to, string $subject, string $htmlContent,
     $result = mail($to, $subject, $htmlContent, $headersString);
 
     if ($result === false) {
-        throw new RuntimeException('Failed to send email via mail() function. Check SMTP configuration in php.ini.');
+        // Check if sendmail is configured
+        $sendmailPath = ini_get('sendmail_path');
+        if (empty($sendmailPath)) {
+            throw new RuntimeException('Sendmail is not configured. On localhost, configure sendmail in php.ini. On Render, the Dockerfile should have msmtp configured.');
+        }
+        throw new RuntimeException('Failed to send email via mail() function. Check sendmail configuration and SMTP credentials.');
     }
 
     return ['success' => true, 'to' => $to];
