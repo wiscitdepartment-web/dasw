@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/includes/bootstrap.php';
 
 // Check if email column exists
 $stmt = db()->query("SHOW COLUMNS FROM users LIKE 'email'");
