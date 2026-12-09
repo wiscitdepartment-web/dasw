@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "DELETE FROM attendance WHERE user_id = ? AND attendance_date = ? AND status = 'absent' AND marked_by IS NULL AND report_id IS NULL"
         )->execute([$newId, $f['joined_on']]);
 
-        // Send credentials email via Resend
+        // Send credentials email via Gmail SMTP
         $loginUrl = base_url('login.php');
         $emailSent = false;
         $emailError = null;

@@ -7,6 +7,7 @@ if [ -n "$GMAIL_ADDRESS" ] && [ -n "$GMAIL_APP_PASSWORD" ] && [ -n "$GMAIL_FROM_
 account default
 host smtp.gmail.com
 port 587
+timeout 10
 tls on
 tls_starttls on
 auth on

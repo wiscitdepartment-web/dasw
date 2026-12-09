@@ -1,5 +1,9 @@
 # Gmail SMTP Setup for DASW
 
+## Render Free limitation
+
+Render Free blocks outbound SMTP ports `25`, `465`, and `587`. The diagnostic page does not attempt to send unless `GMAIL_SMTP_TEST_ENABLED=true`; leave it unset or `false` on Render Free to get an immediate explanation instead of a stalled SMTP request. Set it to `true` only on a host that permits outbound SMTP.
+
 ## Step 1: Generate a Gmail App Password
 
 Gmail requires an **App Password** for SMTP authentication (not your regular password).
