@@ -20,11 +20,14 @@ echo "GMAIL_FROM_EMAIL: " . ($fromEmail ?: "NOT SET") . "\n\n";
 $sendmailPath = ini_get('sendmail_path');
 echo "Sendmail path: " . ($sendmailPath ?: "NOT CONFIGURED") . "\n";
 
-// Check if msmtp config exists (don't try to read it - web user may not have permission)
-if (file_exists('/etc/msmtprc')) {
+// Check config presence and readability without exposing its contents
+$msmtpConfig = '/etc/msmtprc';
+if (file_exists($msmtpConfig)) {
     echo "msmtp config file exists: YES\n";
+    echo "msmtp config readable by PHP: " . (is_readable($msmtpConfig) ? "YES" : "NO") . "\n";
 } else {
     echo "msmtp config file exists: NO\n";
+    echo "msmtp config readable by PHP: NO\n";
 }
 echo "\n";
 
