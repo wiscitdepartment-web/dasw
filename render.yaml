@@ -28,7 +28,9 @@ services:
         value: "openai/gpt-oss-20b"
       - key: BASE_PATH
         value: ""
-      - key: RESEND_API_KEY
-        sync: false  # Set in Render dashboard
-      - key: RESEND_FROM_EMAIL
-        value: "DASW <onboarding@resend.dev>"
+      - key: GMAIL_ADDRESS
+        sync: false  # Set in Render dashboard (e.g., wiscitdepartment@gmail.com)
+      - key: GMAIL_APP_PASSWORD
+        sync: false  # Set in Render dashboard (Gmail App Password, not regular password)
+      - key: GMAIL_FROM_EMAIL
+        sync: false  # Set in Render dashboard (e.g., DASW <wiscitdepartment@gmail.com>)

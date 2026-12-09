@@ -1,7 +1,14 @@
 FROM php:8.2-apache
 
-# Install MySQL extension
-RUN docker-php-ext-install pdo pdo_mysql
+# Install MySQL extension and mail utilities
+RUN docker-php-ext-install pdo pdo_mysql && \
+    apt-get update && apt-get install -y msmtp ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+# Configure msmtp for Gmail (will be overridden by environment variables)
+RUN echo "account default\nhost smtp.gmail.com\nport 587\ntls on\ntls_starttls on\nauth on\nuser ${GMAIL_ADDRESS}\npassword ${GMAIL_APP_PASSWORD}\nfrom ${GMAIL_FROM_EMAIL}" > /etc/msmtprc && \
+    chmod 600 /etc/msmtprc && \
+    echo "sendmail_path = /usr/bin/msmtp -t -i" > /usr/local/etc/php/conf.d/sendmail.ini
 
 # Set working directory
 WORKDIR /var/www/html

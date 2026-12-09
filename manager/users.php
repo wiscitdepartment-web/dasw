@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/bootstrap.php';
-require_once __DIR__ . '/../includes/resend.php';
+require_once __DIR__ . '/../includes/gmail_smtp.php';
 
 $user = require_manager();
 $departments = db()->query('SELECT id, name FROM departments ORDER BY name')->fetchAll();
