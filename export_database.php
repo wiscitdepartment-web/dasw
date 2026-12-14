@@ -5,10 +5,11 @@ require_once __DIR__ . '/includes/bootstrap.php';
 header('Content-Type: application/sql');
 header('Content-Disposition: attachment; filename="dasw_backup_' . date('Y-m-d_H-i-s') . '.sql"');
 
+$dbConfig = app_config()['db'];
 echo "-- DASW Database Export\n";
 echo "-- Generated: " . date('Y-m-d H:i:s') . "\n";
-echo "-- Database: " . db_config()['name'] . "\n";
-echo "-- Host: " . db_config()['host'] . "\n\n";
+echo "-- Database: " . $dbConfig['name'] . "\n";
+echo "-- Host: " . $dbConfig['host'] . "\n\n";
 
 try {
     $pdo = db();
